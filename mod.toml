@@ -1,0 +1,6 @@
+name = "Speedometer"
+version = "2.0.0"
+author = "StrawberryEggRoll"
+description = "Analog speedometer (mph or km/h) in the bottom-right corner while you drive. Hidden in the first-person car view, the pause menu, the phone and loading screens."
+library = "libspeedometer.so"
+enabled = true
