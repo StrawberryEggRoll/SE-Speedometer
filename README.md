@@ -6,6 +6,8 @@ A native [PengVIn](https://app.radicle.xyz/nodes/seed.radicle.garden/rad:z2K8fti
 - Hidden on foot, in the first-person car view, while the pause menu or phone is open, and on loading screens
 - **F6** turns it on and off (rebindable)
 
+![Speedometer while driving](docs/driving.jpg)
+
 What's new: see [CHANGELOG.md](CHANGELOG.md).
 
 ## Download
