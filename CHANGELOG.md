@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.0 (2026-12-24)
+
+- **Your speed at the compass**, at the top of the screen (off by default). Two looks:
+  - **Digital:** a small number, like "82 MPH". Its size is a setting.
+  - **Analog wheel:** a small wheel on its side that turns along the compass, with a pointer at your speed.
+- It sits under the compass, or up at the edge of the screen if you play without the compass.
+- **The dial in the corner can be switched off**, so you can use the compass speed alone.
+- The on/off key is now **F8** (was F6). A key you chose yourself stays.
+- Fixed: the speedometer stayed on the screen in the first-person car view. Now it's hidden there, as it should be.
+
 ## 2.0.0 (2026-12-20)
 
 First public release, rewritten for PengVIn's native mod system (ABI v1).
