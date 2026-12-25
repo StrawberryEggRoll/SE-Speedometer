@@ -7,8 +7,8 @@ name = "pengvin-mod"
 version = "0.2.3"
 
 [[package]]
-name = "speedometer"
-version = "2.1.1"
+name = "se-speedometer"
+version = "2.2.0"
 dependencies = [
  "pengvin-mod",
 ]

@@ -1,6 +1,6 @@
-name = "Speedometer"
-version = "2.1.1"
+name = "SE Speedometer"
+version = "2.2.0"
 author = "StrawberryEggRoll"
-description = "Analog speedometer (mph or km/h) in the bottom-right corner while you drive, and on request your speed under the compass: as a number or on a small turning wheel. Hidden in the first-person car view, the pause menu, the phone and loading screens."
-library = "libspeedometer.so"
-enabled = true
+description = "Shows your speed while you drive, in mph or km/h: on a round dial with a needle in the bottom-right corner, at the compass (as a small number or on a little wheel that turns along it), or both. Hidden on foot, in the first-person car view, the pause menu, the phone and loading screens."
+library = "libse_speedometer.so"
+enabled = false

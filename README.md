@@ -1,39 +1,35 @@
-# Speedometer for PengVIn
+# SE Speedometer
 
-A native [PengVIn](https://app.radicle.xyz/nodes/seed.radicle.garden/rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b) mod for the steely wheely automobiley (the car game): an analog speedometer in the bottom-right corner while you drive, and your speed under the compass if you like.
+Shows your speed while you drive the steely wheely automobiley (the car game): on a **round dial** in the corner, **at the compass**, or both. A mod for [PengVIn](https://app.radicle.xyz/nodes/seed.radicle.garden/rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b).
 
-- Needle dial with a digital readout, **mph or km/h**
-- **Speed at the compass** (off by default): a small number, or a little wheel that turns along the compass. Use it with the corner dial or without
-- Hidden on foot, in the first-person car view, while the pause menu or phone is open, and on loading screens
-- **F8** turns it on and off (rebindable)
+![Driving with the round dial in the bottom-right corner](docs/driving.jpg)
 
-![Speedometer while driving](docs/driving.jpg)
+- **Round dial** in the bottom-right corner: a needle, your speed as a number, and a red zone. Up to 160 mph or 280 km/h
+- **At the compass**, at the top of the screen: a number, or a little wheel that turns along the compass. With the dial, or instead of it. It's off at first
+- **mph or km/h**
+- **The number's size**: 11 steps, from small to huge
+- **Without the compass?** Then your speed can sit right at the top edge
+- **Out of the way** on foot, in the first-person car view (the dashboard has its own), in the pause menu, on the phone and on loading screens
+- **F8** turns it on and off, or any other key you choose
+- **Everything is set in the pause menu**, and counts at once
 
-At the compass, digital and analog:
-
-![Speed at the compass](docs/compass.jpg)
-
-What's new: see [CHANGELOG.md](CHANGELOG.md).
-
-## Download
-
-Get `speedometer-<version>.zip` from [Releases](../../releases).
-
-## Requirements
-
-- PengVIn stable 0.3.1 (2aba0df) or newer, or unstable 00ca019 or newer (mod ABI v1). Tested on PengVIn unstable ea32483.
-- Linux x86_64
+![Your speed at the compass: as a number, and on the wheel](docs/compass.jpg)
 
 ## Install
 
+**In the PengVIn Launcher:** Mods → Browse, search for SE Speedometer and press Install. If it isn't in the list, add the link of this page under Sources there.
+
+**By hand:**
+
 1. Close the game.
-2. Extract the zip into `~/.local/share/PengVIn/mods/`. Make the `mods` folder if it's missing.
-3. Check that `~/.local/share/PengVIn/mods/speedometer/mod.toml` exists.
-4. Start the game and get in a car.
+2. Extract the zip from **Releases** on this page into `~/.local/share/PengVIn/mods/`. Make the `mods` folder if it's missing.
+3. Switch SE Speedometer on in the PengVIn Launcher, under Mods.
+
+**Requires** PengVIn stable 0.3.1 (2aba0df) or newer, or unstable 00ca019 or newer, and game version 1.0.2.1.
 
 ## Settings
 
-Pause → PengVIn → Mods → Speedometer:
+Pause → PengVIn → Mods → SE Speedometer:
 
 | | |
 |---|---|
@@ -41,21 +37,30 @@ Pause → PengVIn → Mods → Speedometer:
 | Units | mph / km/h |
 | Dial in the corner | on / off |
 | Speed at the compass | off / digital / analog wheel |
-| Digital number size | 10 to 48, default **12** |
+| Digital number size | 10 to 48, default 12 |
 | Compass speed position | under the compass / top edge |
-| Hotkey | **Toggle speedometer**, default **F8** |
+| Toggle speedometer | the key, default F8 |
+
+ViceDrive, Uno com Escada, FasterMP and Menu Mouse use F8 too: if you have one of them, give one of the two another key. The mod that's just called Speedometer draws in the same corner: to have both, switch the dial off here and keep your speed at the compass.
 
 ## Uninstall
 
-Delete the `speedometer` folder.
+Remove it in the PengVIn Launcher, or delete the `se-speedometer` folder.
 
 ## Building
 
 ```sh
-cargo build --release   # target/release/libspeedometer.so
+cargo build --release --locked   # target/release/libse_speedometer.so
+cargo test --release --locked
 ```
 
-Put `libspeedometer.so` next to `mod.toml` in a folder named `speedometer`. `vendor/pengvin-mod` is a copy of PengVIn's mod library (ABI v1).
+The release's library comes out byte for byte the same with:
+
+```sh
+docker run --rm -v "$PWD":/src -w /src rust:1-bookworm cargo build --release --locked
+```
+
+`crates/pengvin-mod` is a copy of PengVIn's mod library (ABI v1).
 
 ## License
 

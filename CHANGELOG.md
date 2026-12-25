@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0 (2026-12-25)
+
+- **New name: SE Speedometer.** Another mod is called Speedometer and has the same folder, so you could only have one of the two.
+- **You have an older version?** Delete its folder, `speedometer`, or switch it off. Your settings come along; only a key you changed yourself has to be set again.
+- **It can be installed in the PengVIn Launcher now** (Mods → Browse), and has an icon there.
+
 ## 2.1.1 (2026-12-25)
 
 - Fixed: on the km/h dial, 120 and 140 ran into each other. The dial now has a number every 40 km/h, as big as the ones on the mph dial, and goes up to 280.
