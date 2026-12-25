@@ -57,6 +57,8 @@ struct Speedo {
     host: Host,
     on: AtomicBool,
     kmh: AtomicBool,
+    /// The "show" setting, so that the key can change it too.
+    show: OnceLock<ConfigId>,
     corner: AtomicBool,
     compass: AtomicU32, // index of the "compass" choice
     at_edge: AtomicBool,
@@ -167,6 +169,7 @@ impl NativeMod for Speedo {
             host,
             on: AtomicBool::new(true),
             kmh: AtomicBool::new(false),
+            show: OnceLock::new(),
             corner: AtomicBool::new(true),
             compass: AtomicU32::new(0),
             at_edge: AtomicBool::new(false),
@@ -185,6 +188,7 @@ impl NativeMod for Speedo {
         let user = std::ptr::from_ref(self) as usize;
         let cfg = host.config();
         if let Some(id) = cfg.register_bool("show", "Show speedometer", "Your speed while you drive. Turns everything below on or off.", true, Some(on_show), user) {
+            let _ = self.show.set(id);
             self.on.store(cfg.get_bool(id), Ordering::Relaxed);
         }
         if let Some(id) = cfg.register_choice("units", "Units", "Miles or kilometres per hour.", &["mph", "km/h"], 0, Some(on_units), user) {
@@ -287,6 +291,10 @@ unsafe extern "C" fn on_position(user: usize, _id: ConfigId, index: u32) {
 unsafe extern "C" fn on_toggle(user: usize, _id: ActionId) {
     with(user, |m| {
         let now = !m.on.fetch_xor(true, Ordering::Relaxed);
+        // The menu then says the same, and it stays that way after a restart.
+        if let Some(id) = m.show.get() {
+            m.host.config().set_bool(*id, now);
+        }
         m.host.log(LogLevel::Info, if now { "speedometer on (hotkey)" } else { "speedometer off (hotkey)" });
     });
 }

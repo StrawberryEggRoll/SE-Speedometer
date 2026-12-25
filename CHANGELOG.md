@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1 (2026-12-25)
+
+- Fixed: when F8 turned the speedometer off, the menu still said it was on, and it was back on after a restart. The setting now changes along with the key.
+
 ## 2.2.0 (2026-12-25)
 
 - **New name: SE Speedometer.** Another mod is called Speedometer and has the same folder, so you could only have one of the two.
