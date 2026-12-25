@@ -1,5 +1,5 @@
 name = "Speedometer"
-version = "2.1.0"
+version = "2.1.1"
 author = "StrawberryEggRoll"
 description = "Analog speedometer (mph or km/h) in the bottom-right corner while you drive, and on request your speed under the compass: as a number or on a small turning wheel. Hidden in the first-person car view, the pause menu, the phone and loading screens."
 library = "libspeedometer.so"

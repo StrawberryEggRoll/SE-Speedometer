@@ -2,7 +2,7 @@
 # Build (pengvin-build container):  cargo +1.100.1 build --release
 [package]
 name = "speedometer"
-version = "2.1.0"
+version = "2.1.1"
 edition = "2024"
 publish = false
 

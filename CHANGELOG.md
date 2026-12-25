@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1 (2026-12-25)
+
+- Fixed: on the km/h dial, 120 and 140 ran into each other. The dial now has a number every 40 km/h, as big as the ones on the mph dial, and goes up to 280.
+
 ## 2.1.0 (2026-12-24)
 
 - **Your speed at the compass**, at the top of the screen (off by default). Two looks:

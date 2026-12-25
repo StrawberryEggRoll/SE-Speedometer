@@ -33,12 +33,14 @@ pub struct Units {
     pub per_ms: f32,
     max: f32,
     red: f32,
+    /// Between two numbers on the corner dial. Four ticks to each.
+    dial_step: f32,
     /// Between two numbers on the wheel. Four ticks to each.
     wheel_step: f32,
 }
 
-pub const MPH: Units = Units { name: "MPH", per_ms: 2.236_936, max: 160.0, red: 140.0, wheel_step: 10.0 };
-pub const KMH: Units = Units { name: "KM/H", per_ms: 3.6, max: 260.0, red: 220.0, wheel_step: 20.0 };
+pub const MPH: Units = Units { name: "MPH", per_ms: 2.236_936, max: 160.0, red: 140.0, dial_step: 20.0, wheel_step: 10.0 };
+pub const KMH: Units = Units { name: "KM/H", per_ms: 3.6, max: 280.0, red: 220.0, dial_step: 40.0, wheel_step: 20.0 };
 
 fn alpha(c: [f32; 4], a: f32) -> [f32; 4] {
     [c[0], c[1], c[2], c[3] * a]
@@ -68,7 +70,7 @@ pub fn corner(o: &Overlay, u: &Units, value: f32) {
     let at = |a: f32, rad: f32| (cx + rad * a.cos(), cy - rad * a.sin());
     o.rect(cx - r, cy - r, 2.0 * r, 2.0 * r, [0.0, 0.0, 0.0, 0.55], r);
     o.circle(cx, cy, r - 2.0 * s, [1.0, 1.0, 1.0, 0.25], 2.0 * s);
-    let major = 20.0;
+    let major = u.dial_step;
     let mut v = 0.0;
     while v <= u.max + 0.01 {
         let a = angle(v);
@@ -80,7 +82,7 @@ pub fn corner(o: &Overlay, u: &Units, value: f32) {
         o.line(x1, y1, x2, y2, c, th);
         if is_major {
             let (tx, ty) = at(a, r - 44.0 * s);
-            let sz = px(o, s, if u.max > 200.0 { 13.0 } else { 15.0 });
+            let sz = px(o, s, 15.0);
             let (_, th) = o.measure("0", sz);
             o.text(tx, ty - th / 2.0, &format!("{}", v as u32), sz, c, 1);
         }
@@ -192,6 +194,27 @@ mod tests {
     use super::*;
     use pengvin_mod::overlay::{MeshVertex, Utf8};
     use std::fmt::Write as _;
+
+    #[test]
+    fn the_dials_numbers_never_touch() {
+        for u in [&MPH, &KMH] {
+            let r = record(1920.0, 1080.0, |o| corner(o, u, 0.0));
+            // (left, top, right, bottom) of the numbers around the dial; the speed and the unit come last
+            let mut boxes: Vec<[f32; 4]> = r.lines().filter(|l| l.starts_with("text")).map(|l| {
+                let mut f = l.split('\t').skip(1);
+                let n: Vec<f32> = f.next().unwrap().split(' ').map(|x| x.parse().unwrap()).collect();
+                let (h, w) = (n[2] * 17.0, f.next().unwrap().len() as f32 * n[2] * 17.0 * 0.64);
+                [n[0] - w / 2.0, n[1], n[0] + w / 2.0, n[1] + h]
+            }).collect();
+            boxes.truncate(boxes.len() - 2);
+            assert!(boxes.len() > 5);
+            for (i, a) in boxes.iter().enumerate() {
+                for b in &boxes[i + 1..] {
+                    assert!(a[0] > b[2] + 4.0 || b[0] > a[2] + 4.0 || a[1] > b[3] || b[1] > a[3], "{}: {a:?} {b:?}", u.name);
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_size_names_match_and_the_default_is_12() {
