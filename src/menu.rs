@@ -1,0 +1,218 @@
+//! Whether PengVIn is showing this mod's settings page.
+//!
+//! The pause byte stays 1 for the whole pause menu and the phone. The corner preview
+//! belongs only on Pause → PengVIn → Mods → SE Speedometer. That page is the only
+//! place whose rows carry this mod's setting ids.
+
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
+use std::sync::OnceLock;
+
+use pengvin_mod::Host;
+
+/// PengVIn's Mods tab.
+const TAB_MODS: u32 = 0x5056_1006;
+/// Setting ids on a mod page are stored as this base plus the id.
+const SID_BASE: u32 = 0x4000_0000;
+/// One active row: item pointer, then the setting id, then the row kind.
+const ROW: usize = 16;
+const MAX_ROWS: usize = 512;
+
+const SYM_PAGE: &[u8] = b"_RNvNtNtCshWHTkBDDqRV_7pengvin12pengvin_menu4page19PENGVIN_PAGE_ACTIVE";
+const SYM_TAB: &[u8] = b"_RNvNtNtCshWHTkBDDqRV_7pengvin12pengvin_menu4page13ACTIVE_TAB_ID";
+const SYM_ITEMS: &[u8] = b"_RNvNtNtCshWHTkBDDqRV_7pengvin12pengvin_menu4page16ACTIVE_TAB_ITEMS";
+
+struct Menu {
+    page: usize,
+    tab: usize,
+    items: usize,
+}
+
+static MENU: OnceLock<Option<Menu>> = OnceLock::new();
+
+/// True while the PengVIn Mods page is showing one of `ids`.
+pub fn settings_page_open(host: &Host, ids: &[u32]) -> bool {
+    if ids.is_empty() {
+        return false;
+    }
+    let Some(menu) = MENU.get_or_init(locate).as_ref() else {
+        return false;
+    };
+    let mem = host.memory();
+    let mut page = [0u8; 1];
+    let mut tab = [0u8; 4];
+    if !mem.read(menu.page, &mut page) || page[0] == 0 {
+        return false;
+    }
+    if !mem.read(menu.tab, &mut tab) || u32::from_le_bytes(tab) != TAB_MODS {
+        return false;
+    }
+    // std Mutex, then the row list: capacity, pointer, length.
+    let mut list = [0u8; 32];
+    if !mem.read(menu.items, &mut list) {
+        return false;
+    }
+    let cap = u64::from_le_bytes(list[8..16].try_into().unwrap()) as usize;
+    let ptr = u64::from_le_bytes(list[16..24].try_into().unwrap()) as usize;
+    let len = u64::from_le_bytes(list[24..32].try_into().unwrap()) as usize;
+    if ptr == 0 || len == 0 || len > cap || len > MAX_ROWS {
+        return false;
+    }
+    let mut rows = vec![0u8; len * ROW];
+    if !mem.read(ptr, &mut rows) {
+        return false;
+    }
+    rows_show_settings(&rows, ids)
+}
+
+fn rows_show_settings(rows: &[u8], ids: &[u32]) -> bool {
+    if rows.len() % ROW != 0 {
+        return false;
+    }
+    for row in rows.chunks_exact(ROW) {
+        let item = u64::from_le_bytes(row[0..8].try_into().unwrap());
+        let sid = u32::from_le_bytes(row[8..12].try_into().unwrap());
+        let kind = row[12];
+        if item == 0 || kind > 3 || (sid != 0 && sid < SID_BASE) {
+            return false;
+        }
+        if sid >= SID_BASE && ids.contains(&(sid - SID_BASE)) {
+            return true;
+        }
+    }
+    false
+}
+
+fn locate() -> Option<Menu> {
+    let maps = std::fs::read_to_string("/proc/self/maps").ok()?;
+    let (base, path) = pengvin_image(&maps)?;
+    let page = base.checked_add(symbol(&path, SYM_PAGE)?)?;
+    let tab = base.checked_add(symbol(&path, SYM_TAB)?)?;
+    let items = base.checked_add(symbol(&path, SYM_ITEMS)?)?;
+    Some(Menu { page, tab, items })
+}
+
+fn pengvin_image(maps: &str) -> Option<(usize, String)> {
+    for line in maps.lines() {
+        let mut parts = line.split_whitespace();
+        let (Some(range), Some(_perms), Some(offset)) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        if offset != "00000000" {
+            continue;
+        }
+        let (Some(_dev), Some(_inode), Some(path)) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        if path.ends_with("/pengvin") {
+            let Some(start) = range.split('-').next().and_then(|s| usize::from_str_radix(s, 16).ok()) else {
+                continue;
+            };
+            return Some((start, path.to_owned()));
+        }
+    }
+    None
+}
+
+fn symbol(path: &str, name: &[u8]) -> Option<usize> {
+    let mut file = File::open(path).ok()?;
+    let mut ident = [0u8; 64];
+    file.read_exact(&mut ident).ok()?;
+    if &ident[..4] != b"\x7fELF" || ident[4] != 2 || ident[5] != 1 {
+        return None;
+    }
+    let shoff = u64::from_le_bytes(ident[40..48].try_into().ok()?);
+    let shentsize = u16::from_le_bytes(ident[58..60].try_into().ok()?) as u64;
+    let shnum = u16::from_le_bytes(ident[60..62].try_into().ok()?) as u64;
+    if shentsize < 64 || shnum == 0 || shnum > 256 {
+        return None;
+    }
+    let mut sections = vec![0u8; (shentsize * shnum) as usize];
+    file.seek(SeekFrom::Start(shoff)).ok()?;
+    file.read_exact(&mut sections).ok()?;
+    let mut symtab = None;
+    for i in 0..shnum as usize {
+        let sh = &sections[i * shentsize as usize..];
+        let kind = u32::from_le_bytes(sh[4..8].try_into().ok()?);
+        if kind == 2 {
+            let offset = u64::from_le_bytes(sh[24..32].try_into().ok()?);
+            let size = u64::from_le_bytes(sh[32..40].try_into().ok()?);
+            let link = u32::from_le_bytes(sh[40..44].try_into().ok()?) as usize;
+            symtab = Some((offset, size, link));
+            break;
+        }
+    }
+    let (sym_off, sym_size, str_index) = symtab?;
+    if str_index >= shnum as usize || sym_size < 24 || sym_size > 64 * 1024 * 1024 {
+        return None;
+    }
+    let str_sh = &sections[str_index * shentsize as usize..];
+    let str_off = u64::from_le_bytes(str_sh[24..32].try_into().ok()?);
+    let str_size = u64::from_le_bytes(str_sh[32..40].try_into().ok()?);
+    if str_size == 0 || str_size > 64 * 1024 * 1024 {
+        return None;
+    }
+    let mut syms = vec![0u8; sym_size as usize];
+    let mut strs = vec![0u8; str_size as usize];
+    file.seek(SeekFrom::Start(sym_off)).ok()?;
+    file.read_exact(&mut syms).ok()?;
+    file.seek(SeekFrom::Start(str_off)).ok()?;
+    file.read_exact(&mut strs).ok()?;
+    for sym in syms.chunks_exact(24) {
+        let name_off = u32::from_le_bytes(sym[0..4].try_into().ok()?) as usize;
+        let value = u64::from_le_bytes(sym[8..16].try_into().ok()?);
+        if name_off >= strs.len() || value == 0 {
+            continue;
+        }
+        let end = strs[name_off..].iter().position(|&b| b == 0).map(|n| name_off + n)?;
+        if &strs[name_off..end] == name {
+            return Some(value as usize);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(item: u64, sid: u32, kind: u8) -> [u8; ROW] {
+        let mut out = [0u8; ROW];
+        out[0..8].copy_from_slice(&item.to_le_bytes());
+        out[8..12].copy_from_slice(&sid.to_le_bytes());
+        out[12] = kind;
+        out
+    }
+
+    #[test]
+    fn preview_rows_match_only_this_mods_settings() {
+        let ours = [12, 13];
+        let mut page = Vec::new();
+        page.extend_from_slice(&row(0x1000, 0, 3));
+        page.extend_from_slice(&row(0x2000, SID_BASE + 12, 2));
+        assert!(rows_show_settings(&page, &ours));
+
+        let mut other = Vec::new();
+        other.extend_from_slice(&row(0x1000, 0, 3));
+        other.extend_from_slice(&row(0x2000, SID_BASE + 4, 0));
+        assert!(!rows_show_settings(&other, &ours));
+
+        let mut root = Vec::new();
+        root.extend_from_slice(&row(0x1000, 0, 3));
+        assert!(!rows_show_settings(&root, &ours));
+    }
+
+    #[test]
+    fn pengvin_binary_still_names_the_mods_page() {
+        let path = "/home/kyle/steam-headless/home/.local/share/PengVIn/current/pengvin";
+        if !std::path::Path::new(path).exists() {
+            return;
+        }
+        let page = symbol(path, SYM_PAGE).expect("PengVIn page flag");
+        let tab = symbol(path, SYM_TAB).expect("PengVIn tab id");
+        let items = symbol(path, SYM_ITEMS).expect("PengVIn settings rows");
+        assert_ne!(page, 0);
+        assert_ne!(tab, page);
+        assert_ne!(items, tab);
+    }
+}

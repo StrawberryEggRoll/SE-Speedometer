@@ -1,7 +1,7 @@
 # SE Speedometer for PengVIn (native mod, ABI v1). Build: cargo build --release --locked
 [package]
 name = "se-speedometer"
-version = "2.3.0"
+version = "2.4.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/StrawberryEggRoll/SE-Speedometer"
@@ -11,6 +11,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+fontdue = "0.9.3"
 pengvin-mod = { path = "crates/pengvin-mod" }
 
 [profile.release]

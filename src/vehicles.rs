@@ -432,11 +432,16 @@ pub fn vehicle_by_model(name: &str) -> Option<&'static Vehicle> {
 
 /// Looks a vehicle up by the hash `GET_ENTITY_MODEL` returns. The table keys are 64-bit; if a
 /// caller only has the low 32 bits, those still pick one model, because they are unique here.
+/// A 64-bit key with any upper bits set is matched in full only, so an unknown hash cannot
+/// land on another model's low half.
 pub fn vehicle_by_key(key: u64) -> Option<&'static Vehicle> {
     if key == 0 {
         return None;
     }
     VEHICLES.iter().find(|v| v.key == key).or_else(|| {
+        if key > u64::from(u32::MAX) {
+            return None;
+        }
         let low = key as u32;
         VEHICLES.iter().find(|v| v.key as u32 == low)
     })
@@ -452,6 +457,8 @@ mod tests {
         assert_eq!((v.model, v.name), ("banshee", "Bravado Banshee"));
         assert_eq!(vehicle_by_key(0x9E76_DE37).unwrap().model, "banshee");
         assert!(vehicle_by_key(0).is_none());
+        // Same low half as banshee, but the upper bits make this a different 64-bit hash.
+        assert!(vehicle_by_key(0x1111_1111_9E76_DE37).is_none());
     }
 
     #[test]
