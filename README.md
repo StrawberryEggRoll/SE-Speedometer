@@ -4,6 +4,8 @@ Shows your speed while you drive the steely wheely automobiley (the car game): o
 
 ![Driving with the round dial in the bottom-right corner](docs/driving.jpg)
 
+![Speedometer wrapped](docs/speedometer.png)
+
 - **Round dial** in the bottom-right corner: a needle, your speed as a number, and a red zone. Up to 160 mph or 280 km/h
 - **At the compass**, at the top of the screen: a number, or a little wheel that turns along the compass. With the dial, or instead of it. It's off at first
 - **mph or km/h**
