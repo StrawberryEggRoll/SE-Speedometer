@@ -1,6 +1,6 @@
 name = "SE Speedometer"
-version = "2.2.1"
+version = "2.3.0"
 author = "StrawberryEggRoll"
-description = "Shows your speed while you drive, in mph or km/h: on a round dial with a needle in the bottom-right corner, at the compass (as a small number or on a little wheel that turns along it), or both. Hidden on foot, in the first-person car view, the pause menu, the phone and loading screens."
+description = "Shows your speed while you drive, in mph or km/h: on a round dial with a needle in the bottom-right corner, at the compass (as a small number or on a little wheel that turns along it), or both. On request it also shows the car name, model and current gear. Hidden on foot, in the first-person car view, the pause menu, the phone and loading screens."
 library = "libse_speedometer.so"
 enabled = false

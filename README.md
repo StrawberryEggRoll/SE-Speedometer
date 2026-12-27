@@ -7,6 +7,7 @@ Shows your speed while you drive the steely wheely automobiley (the car game): o
 - **Round dial** in the bottom-right corner: a needle, your speed as a number, and a red zone. Up to 160 mph or 280 km/h
 - **At the compass**, at the top of the screen: a number, or a little wheel that turns along the compass. With the dial, or instead of it. It's off at first
 - **mph or km/h**
+- **Car name, model and current gear**, above the dial if you want them. Each one can be shown or hidden. They're off at first
 - **The number's size**: 11 steps, from small to huge
 - **Without the compass?** Then your speed can sit right at the top edge
 - **Out of the way** on foot, in the first-person car view (the dashboard has its own), in the pause menu, on the phone and on loading screens
@@ -39,6 +40,9 @@ Pause → PengVIn → Mods → SE Speedometer:
 | Speed at the compass | off / digital / analog wheel |
 | Digital number size | 10 to 48, default 12 |
 | Compass speed position | under the compass / top edge |
+| Car name | on / off |
+| Car model | on / off |
+| Current gear | on / off |
 | Toggle speedometer | the key, default F8 |
 
 ViceDrive, Uno com Escada, FasterMP and Menu Mouse use F8 too: if you have one of them, give one of the two another key. The mod that's just called Speedometer draws in the same corner: to have both, switch the dial off here and keep your speed at the compass.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.0 (2026-12-27)
+
+- **Car name, model and current gear**, above the dial. Each one has its own on/off in the pause menu, and they start off.
+- The name and model come from the car you're in. The gear is R, N, or 1 and up, read the same way Villain-FPV reads it.
+
 ## 2.2.1 (2026-12-25)
 
 - Fixed: when F8 turned the speedometer off, the menu still said it was on, and it was back on after a restart. The setting now changes along with the key.

@@ -5,12 +5,15 @@
 //! the title's compass, as a number or on a small wheel. Hidden in the first-person car view (the dashboard has its own),
 //! while the pause menu or phone is open, on loading and faded screens, and while the title reports
 //! a cutscene or a character switch.
+//! On request it also shows the car's name, its model, and the current gear (`vehicles.rs`, `gear.rs`).
 //! Settings (Pause > PengVIn > Mods > SE Speedometer): on/off, mph or km/h, dial in the corner, speed
-//! at the compass, its size and its position; hotkey "Toggle speedometer" (default F8, rebindable there).
+//! at the compass, its size and its position, car name, model and gear; hotkey "Toggle speedometer" (default F8, rebindable there).
 //! `moved.rs`: what's left of the versions before 2.2.0, which were called Speedometer.
 
 mod dial;
+mod gear;
 mod moved;
+mod vehicles;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -31,6 +34,7 @@ const PLAYER_PED_ID: u64 = 0x6471_F11F_F69D_8A77;
 const IS_PED_IN_ANY_VEHICLE: u64 = 0xE2DA_35F4_6685_4298;
 const GET_VEHICLE_PED_IS_USING: u64 = 0xE5D1_5782_9F6B_52FE;
 const GET_ENTITY_SPEED: u64 = 0x5ACC_207E_0494_5AEF;
+const GET_ENTITY_MODEL: u64 = 0x6DEF_2C9A_2589_560C;
 // _IS_IN_FULL_FIRST_PERSON_MODE: true exactly in the first-person view, looking back included (checked in the game).
 // IS_CINEMATIC_FIRST_PERSON_VEHICLE_INTERIOR_CAM_RENDERING, which 2.0.0 asked, is never true there.
 const FIRST_PERSON: u64 = 0x6BA5_5EF6_A2A1_54F5;
@@ -51,6 +55,16 @@ struct Shown {
     at: Option<Instant>, // last script tick; the title stops ticking while paused
     speed_ms: f32,
     needle: f32, // smoothed, in display units
+    name: String,
+    model: String,
+    gear: String,
+}
+
+struct Drive {
+    speed_ms: f32,
+    name: String,
+    model: String,
+    gear: String,
 }
 
 struct Speedo {
@@ -63,6 +77,9 @@ struct Speedo {
     compass: AtomicU32, // index of the "compass" choice
     at_edge: AtomicBool,
     digital_size: AtomicU32, // index into dial::SIZES
+    show_name: AtomicBool,
+    show_model: AtomicBool,
+    show_gear: AtomicBool,
     shown: Mutex<Shown>,
     last_reason: AtomicU32,
     /// For pictures and tests: `<data dir>/demo`, if it was there at the start. The speed in it, in mph, is shown instead.
@@ -93,8 +110,45 @@ impl Speedo {
         base != 0 && self.host.title_timestamp() == BUILD && self.host.memory().read(base + PAUSED, &mut state) && state[0] != 0
     }
 
-    /// What the dial should show this frame: `Ok(speed m/s)` or `Err(reason it's hidden)`.
-    fn sample(&self) -> Result<f32, u32> {
+    fn identify(&self, veh: [u64; 2]) -> (String, String) {
+        let hash = self.call1(GET_ENTITY_MODEL, &[veh[0], veh[1]]).unwrap_or(0);
+        match vehicles::vehicle_by_key(hash) {
+            Some(v) => (v.name.to_owned(), v.model.to_owned()),
+            None if hash != 0 => (String::new(), format!("{hash:016X}")),
+            None => (String::new(), String::new()),
+        }
+    }
+
+    fn extras_for(&self, veh: Option<[u64; 2]>, demo: bool) -> (String, String, String) {
+        let want_name = self.show_name.load(Ordering::Relaxed);
+        let want_model = self.show_model.load(Ordering::Relaxed);
+        let want_gear = self.show_gear.load(Ordering::Relaxed);
+        if !(want_name || want_model || want_gear) {
+            return (String::new(), String::new(), String::new());
+        }
+        let (name, model) = if demo {
+            ("Bravado Banshee".into(), "banshee".into())
+        } else if let Some(veh) = veh {
+            self.identify(veh)
+        } else {
+            (String::new(), String::new())
+        };
+        let gear = if !want_gear {
+            String::new()
+        } else if demo {
+            "Gear 3".into()
+        } else {
+            gear::label(self.host).map(|g| format!("Gear {g}")).unwrap_or_default()
+        };
+        (
+            if want_name { name } else { String::new() },
+            if want_model { model } else { String::new() },
+            gear,
+        )
+    }
+
+    /// What the dial should show this frame: `Ok(speed and extras)` or `Err(reason it's hidden)`.
+    fn sample(&self) -> Result<Drive, u32> {
         if !self.on.load(Ordering::Relaxed) {
             return Err(1);
         }
@@ -119,7 +173,13 @@ impl Speedo {
             return Err(8);
         }
         let speed = self.call1(GET_ENTITY_SPEED, &[veh[0], veh[1]]).map_or(0.0, |r| f32::from_bits(r as u32));
-        Ok(if speed.is_finite() { speed.abs() } else { 0.0 })
+        let (name, model, gear) = self.extras_for(Some(veh), false);
+        Ok(Drive {
+            speed_ms: if speed.is_finite() { speed.abs() } else { 0.0 },
+            name,
+            model,
+            gear,
+        })
     }
 
     fn draw(&self, o: &Overlay) {
@@ -135,9 +195,14 @@ impl Speedo {
         }
         st.needle += (st.speed_ms * u.per_ms - st.needle) * 0.25; // ease so it doesn't jitter
         let value = st.needle;
+        let name = st.name.clone();
+        let model = st.model.clone();
+        let gear = st.gear.clone();
         drop(st);
 
-        if self.corner.load(Ordering::Relaxed) {
+        let corner = self.corner.load(Ordering::Relaxed);
+        dial::extras(o, &name, &model, &gear, corner);
+        if corner {
             dial::corner(o, u, value);
         }
         let at_edge = self.at_edge.load(Ordering::Relaxed);
@@ -174,6 +239,9 @@ impl NativeMod for Speedo {
             compass: AtomicU32::new(0),
             at_edge: AtomicBool::new(false),
             digital_size: AtomicU32::new(dial::DEFAULT_SIZE),
+            show_name: AtomicBool::new(false),
+            show_model: AtomicBool::new(false),
+            show_gear: AtomicBool::new(false),
             shown: Mutex::new(Shown::default()),
             last_reason: AtomicU32::new(u32::MAX),
             demo,
@@ -205,6 +273,15 @@ impl NativeMod for Speedo {
         }
         if let Some(id) = cfg.register_choice("compass_position", "Compass speed position", "Under the compass, or up at the edge of the screen if you play without the compass.", &["Under the compass", "Top edge"], 0, Some(on_position), user) {
             self.at_edge.store(cfg.get_choice(id) == 1, Ordering::Relaxed);
+        }
+        if let Some(id) = cfg.register_bool("car_name", "Car name", "The car's name above the dial, such as Bravado Banshee.", false, Some(on_name), user) {
+            self.show_name.store(cfg.get_bool(id), Ordering::Relaxed);
+        }
+        if let Some(id) = cfg.register_bool("car_model", "Car model", "The car's model above the dial, such as banshee.", false, Some(on_model), user) {
+            self.show_model.store(cfg.get_bool(id), Ordering::Relaxed);
+        }
+        if let Some(id) = cfg.register_bool("gear", "Current gear", "The gear you are in: R, N, or 1 and up.", false, Some(on_gear), user) {
+            self.show_gear.store(cfg.get_bool(id), Ordering::Relaxed);
         }
         if host
             .actions()
@@ -238,7 +315,10 @@ impl NativeMod for Speedo {
         let demo = *self.demo_speed.lock().unwrap();
         let res = match (player_ready, demo) {
             (false, _) => Err(9),
-            (true, Some(mph)) if self.on.load(Ordering::Relaxed) && !self.paused() => Ok(mph / dial::MPH.per_ms),
+            (true, Some(mph)) if self.on.load(Ordering::Relaxed) && !self.paused() => {
+                let (name, model, gear) = self.extras_for(None, true);
+                Ok(Drive { speed_ms: mph / dial::MPH.per_ms, name, model, gear })
+            }
             (true, _) => self.sample(),
         };
         let reason = match res { Ok(_) => 0, Err(r) => r };
@@ -249,11 +329,19 @@ impl NativeMod for Speedo {
         let mut st = self.shown.lock().unwrap();
         st.at = Some(Instant::now());
         match res {
-            Ok(speed) => {
+            Ok(drive) => {
                 st.visible = true;
-                st.speed_ms = speed;
+                st.speed_ms = drive.speed_ms;
+                st.name = drive.name;
+                st.model = drive.model;
+                st.gear = drive.gear;
             }
-            Err(_) => st.visible = false,
+            Err(_) => {
+                st.visible = false;
+                st.name.clear();
+                st.model.clear();
+                st.gear.clear();
+            }
         }
     }
 
@@ -287,6 +375,15 @@ unsafe extern "C" fn on_digital_size(user: usize, _id: ConfigId, index: u32) {
 }
 unsafe extern "C" fn on_position(user: usize, _id: ConfigId, index: u32) {
     with(user, |m| m.at_edge.store(index == 1, Ordering::Relaxed));
+}
+unsafe extern "C" fn on_name(user: usize, _id: ConfigId, value: bool) {
+    with(user, |m| m.show_name.store(value, Ordering::Relaxed));
+}
+unsafe extern "C" fn on_model(user: usize, _id: ConfigId, value: bool) {
+    with(user, |m| m.show_model.store(value, Ordering::Relaxed));
+}
+unsafe extern "C" fn on_gear(user: usize, _id: ConfigId, value: bool) {
+    with(user, |m| m.show_gear.store(value, Ordering::Relaxed));
 }
 unsafe extern "C" fn on_toggle(user: usize, _id: ActionId) {
     with(user, |m| {

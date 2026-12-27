@@ -52,12 +52,44 @@ fn px(o: &Overlay, s: f32, h: f32) -> f32 {
     if one > 0.0 { h * s / one } else { s }
 }
 
+/// Text with a soft edge, readable on a bright sky. `align` is 0 left, 1 centre, 2 right.
+fn sky_text_at(o: &Overlay, x: f32, y: f32, t: &str, scale: f32, c: [f32; 4], s: f32, align: i32) {
+    for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (1.0, 2.0)] {
+        o.text(x + dx * s, y + dy * s, t, scale, [0.0, 0.0, 0.0, 0.4 * c[3]], align);
+    }
+    o.text(x, y, t, scale, c, align);
+}
+
 /// Text with a soft edge, readable on a bright sky.
 fn sky_text(o: &Overlay, x: f32, y: f32, t: &str, scale: f32, c: [f32; 4], s: f32) {
-    for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (1.0, 2.0)] {
-        o.text(x + dx * s, y + dy * s, t, scale, [0.0, 0.0, 0.0, 0.4 * c[3]], 1);
+    sky_text_at(o, x, y, t, scale, c, s, 1);
+}
+
+/// Car name, model and gear, stacked above the corner dial (or in that corner if the dial is off).
+/// Empty strings are left out. Drawn from the bottom up so the gear sits nearest the dial.
+pub fn extras(o: &Overlay, name: &str, model: &str, gear: &str, corner_on: bool) {
+    let lines: Vec<(&str, f32, [f32; 4])> = [
+        (!gear.is_empty()).then_some((gear, 18.0, WHITE)),
+        (!model.is_empty()).then_some((model, 13.0, GREY)),
+        (!name.is_empty()).then_some((name, 16.0, WHITE)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if lines.is_empty() {
+        return;
     }
-    o.text(x, y, t, scale, c, 1);
+    let s = o.height / 1080.0;
+    let r = 120.0 * s;
+    let right = o.width - 60.0 * s;
+    let mut y = if corner_on { o.height - 70.0 * s - 2.0 * r - 10.0 * s } else { o.height - 70.0 * s };
+    for (text, h, c) in lines {
+        let sz = px(o, s, h);
+        let (_, th) = o.measure(text, sz);
+        y -= th;
+        sky_text_at(o, right, y, text, sz, c, s, 2);
+        y -= 4.0 * s;
+    }
 }
 
 /// The round dial in the bottom-right corner.
@@ -235,6 +267,21 @@ mod tests {
     #[test]
     fn unknown_choices_are_off() {
         assert_eq!([0, 1, 2, 9].map(Compass::from_choice), [Compass::Off, Compass::Digital, Compass::Wheel, Compass::Off]);
+    }
+
+    #[test]
+    fn extras_draw_the_lines_that_are_on_and_skip_the_ones_that_are_off() {
+        let all = record(1920.0, 1080.0, |o| extras(o, "Bravado Banshee", "banshee", "Gear 3", true));
+        assert!(all.contains("Bravado Banshee") && all.contains("banshee") && all.contains("Gear 3"));
+        let none = record(1920.0, 1080.0, |o| extras(o, "", "", "", true));
+        assert!(!none.contains("text"));
+        let gear_only = record(1920.0, 1080.0, |o| extras(o, "", "", "Gear R", false));
+        assert!(gear_only.contains("Gear R") && !gear_only.contains("banshee"));
+        for l in all.lines().filter(|l| l.starts_with("text")) {
+            let y: f32 = l.split('\t').nth(1).unwrap().split(' ').nth(1).unwrap().parse().unwrap();
+            // above the dial, which starts at 1080 - 70 - 240
+            assert!(y < 770.0, "{l}");
+        }
     }
 
     // An overlay that writes down what it's told to draw.
