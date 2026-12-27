@@ -15,6 +15,8 @@ use crate::dial;
 
 const SIZE_MIN: i32 = 10;
 const SIZE_MAX: i32 = 32;
+/// The settings page's Restore All prompt is a hold, not a tap.
+const RESTORE_HOLD: Duration = Duration::from_millis(750);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
@@ -597,17 +599,20 @@ pub struct Page {
     row: usize,
     pad_prev: u32,
     hold: (i32, Option<Instant>),
+    restore_since: Option<Instant>,
+    restore_done: bool,
 }
 
 pub enum Nav {
     Stay,
     Close,
     RestoreCruise,
+    RestoreSettings,
 }
 
 impl Page {
     pub fn new() -> Self {
-        Self { open: false, fine: false, row: 0, pad_prev: 0, hold: (0, None) }
+        Self { open: false, fine: false, row: 0, pad_prev: 0, hold: (0, None), restore_since: None, restore_done: false }
     }
 
     pub fn show(&mut self) {
@@ -616,11 +621,15 @@ impl Page {
         self.row = 0;
         self.pad_prev = 0;
         self.hold = (0, None);
+        self.restore_since = None;
+        self.restore_done = false;
     }
 
     pub fn hide(&mut self) {
         self.open = false;
         self.fine = false;
+        self.restore_since = None;
+        self.restore_done = false;
     }
 
     fn clamp_row(&mut self, settings: &Settings) {
@@ -632,9 +641,9 @@ impl Page {
         }
     }
 
-    fn activate(&mut self, settings: &Settings) -> Nav {
+    fn activate(&mut self, settings: &mut Settings) -> Nav {
         let list = rows(settings, self.fine);
-        match list.get(self.row) {
+        match list.get(self.row).copied() {
             Some(Row::Fine) => {
                 self.fine = true;
                 self.row = 0;
@@ -646,8 +655,30 @@ impl Page {
                 Nav::Stay
             }
             Some(Row::CruiseDefaults) => Nav::RestoreCruise,
+            Some(row) if is_bool(row) => {
+                nudge(settings, row, 1);
+                self.clamp_row(settings);
+                Nav::Stay
+            }
             _ => Nav::Stay,
         }
+    }
+
+    /// Hold Y or Delete, the same prompt the settings page already shows.
+    pub fn restore_hold(&mut self, held: bool) -> Nav {
+        if !held {
+            self.restore_since = None;
+            self.restore_done = false;
+            return Nav::Stay;
+        }
+        let start = *self.restore_since.get_or_insert_with(Instant::now);
+        if !self.restore_done && start.elapsed() >= RESTORE_HOLD {
+            self.restore_done = true;
+            self.fine = false;
+            self.row = 0;
+            return Nav::RestoreSettings;
+        }
+        Nav::Stay
     }
 
     pub fn key(&mut self, vk: u8, settings: &mut Settings) -> Nav {
@@ -853,30 +884,30 @@ fn switch(o: &Overlay, x: f32, y: f32, on: bool, s: f32, selected: bool) {
 
 fn help(row: Row, settings: &Settings) -> &'static str {
     match row {
-        Row::Show => "Your speed while you drive. Turns the rest of these settings on or off.",
+        Row::Show => "Your speed while you drive. Enter or A turns this on or off.",
         Row::MenuMode => "Dynamic shows only the settings for the current setup, in this window. Compatible puts every setting on the PengVIn page. A change applies the next time the game starts.",
         Row::Units => "Miles or kilometres per hour.",
-        Row::Corner => "The round dial at the bottom right.",
-        Row::CornerSpeed => "The digital speed in the bottom-right when the round dial is off.",
+        Row::Corner => "The round dial at the bottom right. Enter or A turns this on or off.",
+        Row::CornerSpeed => "The digital speed in the bottom-right when the round dial is off. Enter or A turns this on or off.",
         Row::Compass => "Your speed at the top of the screen too: as a number, or on a small wheel.",
         Row::CompassPosition => "Under the compass, or up at the edge of the screen if you play without the compass.",
-        Row::Name => "The car's name, such as Bravado Banshee.",
+        Row::Name => "The car's name, such as Bravado Banshee. Enter or A turns this on or off.",
         Row::NameSpot if !settings.corner => "Spot 1 is the top line. Spot 2 is below it, then 3, and so on. A spot with nothing in it leaves a gap.",
         Row::NameSpot => "Where the car name sits around the dial.",
-        Row::Model => "The car's model, such as banshee.",
+        Row::Model => "The car's model, such as banshee. Enter or A turns this on or off.",
         Row::ModelSpot if !settings.corner => "Spot 1 is the top line. Spot 2 is below it, then 3, and so on. A spot with nothing in it leaves a gap.",
         Row::ModelSpot => "Where the car model sits around the dial.",
-        Row::Gear => "The gear you are in: R, N, or 1 and up.",
+        Row::Gear => "The gear you are in: R, N, or 1 and up. Enter or A turns this on or off.",
         Row::GearSpot if !settings.corner => "Spot 1 is the top line. Spot 2 is below it, then 3, and so on. A spot with nothing in it leaves a gap.",
         Row::GearSpot => "Where the current gear sits around the dial.",
         Row::CruiseSpot if !settings.corner => "Spot 1 is the top line. Spot 2 is below it, then 3, and so on. A spot with nothing in it leaves a gap.",
         Row::CruiseSpot => "Where the cruise speed sits around the dial.",
         Row::SpeedSpot => "Spot 1 is the top line. Spot 2 is below it, then 3, and so on. A spot with nothing in it leaves a gap.",
-        Row::Panel => "A see-through plate behind the lines. With the dial off, each line has its own plate.",
-        Row::Ring => "With Transparent background on, one see-through ring around the speedometer.",
-        Row::Wrap => "Curve the name, model, gear and cruise lines around the dial.",
-        Row::Tempomat => "Holds the speed you set. While this setting is on and you are driving, one D-pad press blinks and a double press works cruise, including after the hold lets go. Easy cruise control swaps that.",
-        Row::EasyCruise => "On: one D-pad press works cruise, and a double press blinks. Off: one press blinks, and a double press works cruise.",
+        Row::Panel => "A see-through plate behind the lines. With the dial off, each line has its own plate. Enter or A turns this on or off.",
+        Row::Ring => "With Transparent background on, one see-through ring around the speedometer. Enter or A turns this on or off.",
+        Row::Wrap => "Curve the name, model, gear and cruise lines around the dial. Enter or A turns this on or off.",
+        Row::Tempomat => "Holds the speed you set. Enter or A turns this on or off. While this setting is on and you are driving, one D-pad press blinks and a double press works cruise, including after the hold lets go. Easy cruise control swaps that.",
+        Row::EasyCruise => "Enter or A turns this on or off. On: one D-pad press works cruise, and a double press blinks. Off: one press blinks, and a double press works cruise.",
         Row::CruiseStep => "How many mph or km/h each press raises or lowers the set speed.",
         Row::CruiseDefaults => "Puts the cruise controls back to the defaults. End sets, resumes, or turns cruise off. Page Up and Page Down change the set speed. The change applies the next time the game starts.",
         Row::Fine => "Size and offset for the lines that are on. Enter opens this page.",
@@ -992,5 +1023,42 @@ mod tests {
         assert!(matches!(page.key(inp::VK_ESCAPE, &mut settings), Nav::Stay));
         assert!(!page.fine);
         assert!(matches!(page.key(inp::VK_ESCAPE, &mut settings), Nav::Close));
+    }
+
+    #[test]
+    fn enter_toggles_an_on_off_setting() {
+        let mut settings = Settings::defaults();
+        assert!(!settings.show_name);
+        let mut page = Page::new();
+        page.show();
+        let list = rows(&settings, false);
+        page.row = list.iter().position(|r| matches!(r, Row::Name)).unwrap();
+        assert!(matches!(page.key(inp::VK_RETURN, &mut settings), Nav::Stay));
+        assert!(settings.show_name);
+        assert!(matches!(page.key(inp::VK_SPACE, &mut settings), Nav::Stay));
+        assert!(!settings.show_name);
+        settings.show_name = true;
+        let list = rows(&settings, false);
+        page.row = list.iter().position(|r| matches!(r, Row::NameSpot)).unwrap();
+        let before = settings.name_spot;
+        assert!(matches!(page.key(inp::VK_RETURN, &mut settings), Nav::Stay));
+        assert_eq!(settings.name_spot, before);
+        assert!(matches!(page.key(inp::VK_RIGHT, &mut settings), Nav::Stay));
+        assert_ne!(settings.name_spot, before);
+    }
+
+    #[test]
+    fn restore_all_waits_for_the_hold() {
+        let mut page = Page::new();
+        page.show();
+        page.fine = true;
+        page.row = 2;
+        assert!(matches!(page.restore_hold(true), Nav::Stay));
+        assert!(matches!(page.restore_hold(false), Nav::Stay));
+        page.restore_since = Some(Instant::now() - RESTORE_HOLD);
+        assert!(matches!(page.restore_hold(true), Nav::RestoreSettings));
+        assert!(!page.fine);
+        assert_eq!(page.row, 0);
+        assert!(matches!(page.restore_hold(true), Nav::Stay));
     }
 }

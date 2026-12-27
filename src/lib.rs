@@ -1054,6 +1054,11 @@ impl Speedo {
         }
     }
 
+    fn restore_settings(&self) {
+        self.apply_settings(adjust::Settings::defaults());
+        self.host.toast("Speedometer settings are back to the defaults.", 6_000);
+    }
+
     fn restore_cruise_controls(&self) {
         match adjust::restore_cruise_hotkeys(Path::new(self.host.data_dir())) {
              Ok(()) => self.host.toast("Cruise controls return to the defaults the next time the game starts.", 6_000),
@@ -1071,6 +1076,7 @@ impl Speedo {
                  self.close_sheet();
              }
              adjust::Nav::RestoreCruise => self.restore_cruise_controls(),
+             adjust::Nav::RestoreSettings => self.restore_settings(),
              adjust::Nav::Stay => {}
         }
     }
@@ -1134,6 +1140,14 @@ impl Speedo {
         settings.show = self.on.load(Ordering::Relaxed);
         let before = settings;
         let nav = page.pad(&pads, &mut settings);
+        let nav = if matches!(nav, adjust::Nav::Stay) {
+             let held = input.is_key_down(inp::VK_DELETE)
+                 || input.is_key_down(inp::VK_Y)
+                 || pads.iter().any(|pad| pad.buttons & inp::PAD_Y != 0);
+             page.restore_hold(held)
+        } else {
+             nav
+        };
         drop(page);
         if settings != before {
              self.apply_settings(settings);
@@ -1258,7 +1272,7 @@ impl NativeMod for Speedo {
         }
         if self.settings.lock().unwrap().compatible {
              self.register_compatible(user);
-        } else if let Some(id) = cfg.register_button("settings", "Settings", "Opens the speedometer settings for the current setup. Up and down move, left and right change, Enter opens Fine adjustments, Esc closes.", on_settings, user) {
+        } else if let Some(id) = cfg.register_button("settings", "Settings", "Opens the speedometer settings for the current setup. Up and down move. Enter or A turns an on or off setting. Left and right change the other rows. Hold Y or Delete to put these settings back to the defaults. Esc closes.", on_settings, user) {
              self.remember(id);
         }
         self.write_cruise_link();

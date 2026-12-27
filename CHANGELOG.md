@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.1 (2026-12-27)
+
+- In the settings window, Enter or A turns an on or off setting. Left and right still change positions, units, and the other rows that are not on or off.
+- Restore All stays on that page. Hold Y or Delete to put the speedometer settings back to the defaults.
+
+![The speedometer with the current settings](docs/speedometer.png)
+
 ## 2.4.0 (2026-12-27)
 
 - **Cruise Control / Tempomat**, off at first. Switch it on in Pause → PengVIn → Mods → SE Speedometer, then press End (or a key you choose) while driving to hold the current speed. Press it again, or the brake, to let go.

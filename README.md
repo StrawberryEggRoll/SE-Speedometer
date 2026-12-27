@@ -8,7 +8,7 @@ Shows your speed while you drive the steely wheely automobiley (the car game): o
 - **At the compass**, at the top of the screen: a number, or a little wheel that turns along the compass. With the dial, or instead of it. It's off at first
 - **mph or km/h**
 - **Car name, model and current gear**, if you want them. Each one can be shown or hidden. With the dial on, a position puts it above, below, or around the dial. With the dial off, each line is centered and sits in a numbered spot. They're off at first
-- **Settings** opens a menu that lists only the options for the current setup. **Show speedometer** stays on the PengVIn page. With the dial off, Spot 1 is the top line, Spot 2 is below it, and a spot with nothing in it leaves a gap. **Bottom-right speed** can hide the digital speed. **Fine adjustments** opens size and offset for the lines that are on
+- **Settings** opens a menu that lists only the options for the current setup. **Show speedometer** stays on the PengVIn page. Enter or A turns an on or off setting. Left and right change the other rows. Hold **Y** or **Delete** to put these settings back to the defaults. With the dial off, Spot 1 is the top line, Spot 2 is below it, and a spot with nothing in it leaves a gap. **Bottom-right speed** can hide the digital speed. **Fine adjustments** opens size and offset for the lines that are on
 - **Transparent background**, off at first: a see-through plate behind those lines. The plate grows with the text and leaves a bezel around the letters. With the dial off, each line has its own plate
 - **Background around the speedometer**, off at first, and only when the dial is on: with the transparent background on, one see-through ring around the speedometer instead of a plate on each line. The ring is the same thickness all the way around, as thick as the largest line's background
 - **Wrap around the speedometer**, off at first, and only when the dial is on: curves those lines around the dial. The position rows still choose the spot. With the transparent background on, the plate reaches the speedometer
@@ -43,7 +43,7 @@ Pause → PengVIn → Mods → SE Speedometer:
 |---|---|
 | Show speedometer | on / off |
 | Settings menu | Dynamic / Compatible. Dynamic opens the settings window. Compatible puts every setting on this page. A change applies the next time the game starts |
-| Settings | opens the menu for the current setup. Dynamic only |
+| Settings | opens the menu for the current setup. Dynamic only. Enter or A turns an on or off setting. Hold Y or Delete to put these settings back to the defaults |
 
 The Settings menu lists only what applies now. With the speedometer on:
 
