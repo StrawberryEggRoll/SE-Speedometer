@@ -30,16 +30,23 @@ const INPUT_VEH_CAR_BRAKE: u64 = 0xD188_7B3F;
 pub const MIN_MS: f32 = 6.0;
 /// Highest set speed, in m/s. The mph dial ends at 160.
 pub const MAX_MS: f32 = 160.0 / 2.236_936;
-const DEAD_MS: f32 = 0.35;
 const COAST_MS: f32 = 1.2;
-const THROTTLE_RATE: f32 = 0.55;
+const THROTTLE_RATE: f32 = 0.8;
+const THROTTLE_OFF_RATE: f32 = 1.6;
+const MAX_THROTTLE: f32 = 0.95;
+/// Throttle for every m/s below the set speed, and throttle taken off for every m/s² the car already gains.
+const PUSH: f32 = 0.14;
+const EASE: f32 = 0.10;
+/// Seconds the measured acceleration is smoothed over.
+const ACCEL_SMOOTH: f32 = 0.15;
 const BRAKE_RATE: f32 = 0.40;
 const MAX_BRAKE: f32 = 0.38;
-const BRAKE_CANCEL: f32 = 0.18;
+pub const BRAKE_CANCEL: f32 = 0.18;
 /// Extra throttle added each second for every m/s the car stays under the set speed.
-const TRIM_GAIN: f32 = 0.22;
+const TRIM_GAIN: f32 = 0.035;
 const TRIM_MAX: f32 = 0.92;
-const HOLD_MIN: f32 = 0.10;
+/// The trim learns within this many m/s of the set speed.
+const TRIM_NEAR: f32 = 1.2;
 /// A drop this large in a short window is a crash, not ordinary slowing.
 const IMPACT_DROP_MS: f32 = 5.0;
 const IMPACT_WINDOW: f32 = 0.22;
@@ -57,6 +64,9 @@ pub struct Pedals {
     /// Throttle kept while the car stays under the set speed. A partial pedal alone
     /// settles a few mph short, so this keeps rising until the set speed is back.
     pub trim: f32,
+    /// The car's speed at the last step, and how fast it was gaining.
+    pub speed: f32,
+    pub accel: f32,
 }
 
 /// Recent speed, so a crash or a stuck car can let the tempomat go.
@@ -80,26 +90,41 @@ pub fn forgets_saved_speed(why: &str) -> bool {
     matches!(why, "on foot" | "left the car" | "no vehicle" | "no player" | "demo" | "turned off")
 }
 
-/// D-pad left and right follow the Cruise Control setting while the player is driving.
-/// A held cruise speed is separate: the split stays on after the hold lets go.
-pub fn pad_split_active(setting_on: bool, driving: bool) -> bool {
-    setting_on && driving
-}
-
 /// What a D-pad press does while the cruise setting is on and the player is driving.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PadCruise {
-    None,
     /// Left, while cruise is off: hold the current speed.
     SetCurrent,
-    /// Right, while cruise is off: take the saved speed again.
+    /// Right, while cruise is off: take the saved speed again, or the current speed if none is saved.
     Resume,
     Slower,
     Faster,
 }
 
+/// How the D-pad is shared between cruise control and the blinkers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PadMode {
+    /// One press blinks, a double press works cruise.
+    Double,
+    /// One press works cruise, a double press blinks.
+    Single,
+    /// Every press works cruise, at once. The D-pad never blinks.
+    Direct,
+}
+
+impl PadMode {
+    pub fn from_choice(i: u32) -> Self {
+        match i {
+            1 => Self::Single,
+            2 => Self::Direct,
+            _ => Self::Double,
+        }
+    }
+}
+
 /// A hold this long is left for the game, so the radio wheel or character wheel can open.
-pub const PAD_HOLD: Duration = Duration::from_millis(120);
+/// An ordinary press takes 80 to 200 ms.
+pub const PAD_HOLD: Duration = Duration::from_millis(250);
 /// A second press inside this window is a double press.
 pub const PAD_DOUBLE: Duration = Duration::from_millis(320);
 /// How long a blinker press is shown to the game.
@@ -121,21 +146,21 @@ pub enum SideAct {
     Cruise,
 }
 
-/// Hide one D-pad side until a single press or a double press is known.
-/// Easy cruise control: one press works cruise, a double press blinks.
-/// Otherwise one press blinks and a double press works cruise.
+/// Hide one D-pad side from the game until it is known what the press is for (see [`PadMode`]).
 /// A hold is passed through. The returned buttons are what the game should see.
-pub fn pad_side(buttons: u32, prev: u32, bit: u32, now: Instant, tap: &mut SideTap, easy: bool) -> (u32, SideAct) {
+pub fn pad_side(buttons: u32, prev: u32, bit: u32, now: Instant, tap: &mut SideTap, mode: PadMode) -> (u32, SideAct) {
     let down = buttons & bit != 0;
     let was = prev & bit != 0;
     let mut act = SideAct::None;
     let mut out = buttons & !bit;
+    let single = mode == PadMode::Single;
 
     if let Some(start) = tap.pending_at
         && now.saturating_duration_since(start) >= PAD_DOUBLE
+        && !down
     {
         tap.pending_at = None;
-        if easy {
+        if single {
             act = SideAct::Cruise;
         } else {
             tap.blink_until = Some(now + PAD_BLINK);
@@ -144,32 +169,24 @@ pub fn pad_side(buttons: u32, prev: u32, bit: u32, now: Instant, tap: &mut SideT
 
     if down {
         if !was {
-            tap.second = tap.pending_at.is_some_and(|start| now.saturating_duration_since(start) < PAD_DOUBLE);
-            if tap.second {
-                tap.pending_at = None;
-            }
+            tap.second = tap.pending_at.take().is_some();
             tap.down_at = Some(now);
             tap.held = false;
         }
         if tap.down_at.is_some_and(|start| now.saturating_duration_since(start) >= PAD_HOLD) {
             tap.held = true;
             tap.second = false;
-            tap.pending_at = None;
             out |= bit;
         }
     } else if was {
-        if !tap.held {
-            if tap.second {
-                tap.second = false;
-                if easy {
-                    tap.blink_until = Some(now + PAD_BLINK);
-                } else {
-                    act = SideAct::Cruise;
-                }
-            } else if tap.down_at.is_some() {
-                tap.pending_at = Some(now);
+        if !tap.held && tap.down_at.is_some() {
+            match (mode, tap.second) {
+                (PadMode::Direct, _) | (PadMode::Double, true) => act = SideAct::Cruise,
+                (PadMode::Single, true) => tap.blink_until = Some(now + PAD_BLINK),
+                (_, false) => tap.pending_at = Some(now),
             }
         }
+        tap.second = false;
         tap.down_at = None;
         tap.held = false;
     }
@@ -182,30 +199,20 @@ pub fn pad_side(buttons: u32, prev: u32, bit: u32, now: Instant, tap: &mut SideT
     (out, act)
 }
 
-/// One D-pad press. Left and right are kept from the game so they do not blink.
-/// `holding` is whether cruise is holding a speed right now.
-pub fn pad_cruise_step(prev: u32, buttons: u32, holding: bool, left: u32, right: u32) -> (PadCruise, u32) {
-    let pressed = buttons & !prev;
-    let action = if pressed & left != 0 && pressed & right == 0 {
-        if holding { PadCruise::Slower } else { PadCruise::SetCurrent }
-    } else if pressed & right != 0 && pressed & left == 0 {
-        if holding { PadCruise::Faster } else { PadCruise::Resume }
-    } else {
-        PadCruise::None
-    };
-    (action, buttons & !(left | right))
+/// What a D-pad press means. `holding` is whether cruise is holding a speed right now.
+pub fn pad_cruise(right: bool, holding: bool) -> PadCruise {
+    match (right, holding) {
+        (false, false) => PadCruise::SetCurrent,
+        (true, false) => PadCruise::Resume,
+        (false, true) => PadCruise::Slower,
+        (true, true) => PadCruise::Faster,
+    }
 }
 
 /// How far one faster or slower press moves the set speed, in m/s.
 pub fn step_ms(units: u32, kmh: bool) -> f32 {
     let units = units.clamp(1, 20) as f32;
     if kmh { units / 3.6 } else { units / 2.236_936 }
-}
-
-/// Speed to hold when the player asks for the current speed. A saved speed is left unused.
-pub fn set_target(current_ms: f32) -> Option<f32> {
-    let current_ms = if current_ms.is_finite() { current_ms } else { 0.0 };
-    (current_ms >= MIN_MS).then_some(current_ms.min(MAX_MS))
 }
 
 /// Speed to hold when cruise is switched back on. A saved speed wins over the current speed.
@@ -215,11 +222,19 @@ pub fn engage_target(saved_ms: f32, current_ms: f32) -> Option<f32> {
     if current_ms < MIN_MS {
         return None;
     }
-    if saved_ms.is_finite() && saved_ms >= MIN_MS {
-        Some(saved_ms.clamp(MIN_MS, MAX_MS))
+    if saved_ms.is_finite() && saved_ms >= MIN_MS { Some(saved_ms.clamp(MIN_MS, MAX_MS)) } else { Some(current_ms.min(MAX_MS)) }
+}
+
+/// The set speed after `steps` presses of faster or slower. With no set speed yet it starts from the car's own.
+pub fn nudged(saved_ms: f32, current_ms: f32, steps: i32, step: f32) -> f32 {
+    let from = if saved_ms.is_finite() && saved_ms >= MIN_MS {
+        saved_ms
+    } else if current_ms.is_finite() {
+        current_ms.max(MIN_MS)
     } else {
-        Some(current_ms.min(MAX_MS))
-    }
+        MIN_MS
+    };
+    (from + steps as f32 * step).clamp(MIN_MS, MAX_MS)
 }
 
 /// Why the tempomat should let go after this tick, if it should.
@@ -250,30 +265,46 @@ pub fn watch_step(watch: &mut Watch, speed: f32, target: f32, throttle: f32, dt:
     None
 }
 
+/// About the throttle a car needs to keep this speed. The trim corrects it for the car and the hill.
+fn feed(target: f32) -> f32 {
+    (0.10 + target * 0.006).clamp(0.0, 0.5)
+}
+
+impl Pedals {
+    /// Pedals to take over with: no gap in the throttle when cruise starts at the current speed.
+    pub fn take_over(speed: f32, target: f32) -> Self {
+        let trim = feed(target);
+        Self { throttle: if speed <= target + COAST_MS { trim } else { 0.0 }, brake: 0.0, trim, speed, accel: 0.0 }
+    }
+}
+
 /// Next pedal values that move `speed` toward `target` without jumping.
 pub fn approach(speed: f32, target: f32, dt: f32, prev: Pedals) -> Pedals {
     let dt = if dt.is_finite() { dt.clamp(0.0, 0.1) } else { 0.0 };
+    if dt <= 0.0 {
+        return prev;
+    }
     let err = target - speed;
-    let mut trim = if prev.trim.is_finite() { prev.trim.clamp(0.0, TRIM_MAX) } else { 0.0 };
-    let (want_t, want_b) = if err > DEAD_MS {
-        trim = (trim + err * TRIM_GAIN * dt).clamp(0.0, TRIM_MAX);
-        let push = (err / 8.0).clamp(0.0, 0.28);
-        ((trim + push).clamp(HOLD_MIN, 1.0), 0.0)
-    } else if err < -DEAD_MS {
-        let over = -err;
-        trim = (trim - over * TRIM_GAIN * dt).clamp(0.0, TRIM_MAX);
-        if over < COAST_MS {
-            (0.0, 0.0)
-        } else {
-            (0.0, ((over - COAST_MS) / 8.0).clamp(0.06, MAX_BRAKE))
-        }
-    } else {
-        (trim.max(HOLD_MIN), 0.0)
-    };
+    let accel = prev.accel + ((speed - prev.speed) / dt - prev.accel) * (dt / ACCEL_SMOOTH).min(1.0);
+    let accel = if accel.is_finite() { accel.clamp(-30.0, 30.0) } else { 0.0 };
+    let mut trim = if prev.trim.is_finite() { prev.trim.clamp(0.0, TRIM_MAX) } else { feed(target) };
+    // Far from the set speed the push does the work. The trim only learns close to it, or when
+    // the car has stopped gaining (a hill, a weak car), so it can't pile up and overshoot.
+    if err.abs() < TRIM_NEAR || (err > 0.0 && accel < 0.3) {
+        trim = (trim + err.clamp(-TRIM_NEAR, TRIM_NEAR) * TRIM_GAIN * dt).clamp(0.0, TRIM_MAX);
+    }
+    // too fast: off the throttle twice as firmly, so a lower set speed is felt at once
+    let push = if err < 0.0 { 2.0 * PUSH } else { PUSH };
+    let want_t = if err < -COAST_MS { 0.0 } else { (trim + err * push - accel * EASE).clamp(0.0, MAX_THROTTLE) };
+    let want_b = if err < -COAST_MS { ((-err - COAST_MS) / 8.0).clamp(0.06, MAX_BRAKE) } else { 0.0 };
+    let rate = if want_t < prev.throttle { THROTTLE_OFF_RATE } else { THROTTLE_RATE };
+    let brake_rate = if want_b < prev.brake { 3.0 * BRAKE_RATE } else { BRAKE_RATE };
     Pedals {
-        throttle: ramp(prev.throttle, want_t, THROTTLE_RATE * dt),
-        brake: ramp(prev.brake, want_b, BRAKE_RATE * dt),
+        throttle: ramp(prev.throttle, want_t, rate * dt),
+        brake: ramp(prev.brake, want_b, brake_rate * dt),
         trim,
+        speed,
+        accel,
     }
 }
 
@@ -338,10 +369,8 @@ fn set_brake(host: Host, value: f32) {
 /// The player's own brake, handbrake, throttle.
 pub fn player_pedals(host: Host) -> Pedals {
     let throttle = control(host, INPUT_VEH_CAR_ACCELERATE).max(control(host, INPUT_VEH_ACCELERATE));
-    let brake = control(host, INPUT_VEH_CAR_BRAKE)
-        .max(control(host, INPUT_VEH_BRAKE))
-        .max(control(host, INPUT_VEH_HANDBRAKE));
-    Pedals { throttle, brake, trim: 0.0 }
+    let brake = control(host, INPUT_VEH_CAR_BRAKE).max(control(host, INPUT_VEH_BRAKE)).max(control(host, INPUT_VEH_HANDBRAKE));
+    Pedals { throttle, brake, ..Pedals::default() }
 }
 
 /// Cars and motorcycles can hold cruise. Bicycles cannot.
@@ -349,9 +378,7 @@ pub fn cruise_model(model: u64, is_car: bool, is_bike: bool, is_bicycle: bool) -
     if is_bicycle {
         return false;
     }
-    if crate::vehicles::vehicle_by_key(model)
-        .is_some_and(|v| v.category == crate::vehicles::VehicleCategory::Bicycles)
-    {
+    if crate::vehicles::vehicle_by_key(model).is_some_and(|v| v.category == crate::vehicles::VehicleCategory::Bicycles) {
         return false;
     }
     is_car || is_bike
@@ -391,43 +418,69 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
-    fn run(speed: f32, target: f32, frames: usize, mut pedals: Pedals) -> Pedals {
-        for _ in 0..frames {
-            pedals = approach(speed, target, 1.0 / 60.0, pedals);
+    /// A simple car: `power` m/s² at full throttle, thinning out to its top speed, on a slope.
+    struct Car {
+        power: f32,
+        top: f32,
+        slope: f32,
+        engine: f32,
+    }
+
+    impl Car {
+        fn new(power: f32, top: f32, slope: f32) -> Self {
+            Self { power, top, slope, engine: 0.0 }
         }
-        pedals
+
+        /// Speeds for `secs` seconds of cruise control.
+        fn drive(&mut self, from: f32, target: f32, secs: f32) -> Vec<f32> {
+            let (mut v, mut p, dt) = (from, Pedals::take_over(from, target), 1.0 / 60.0);
+            (0..(secs / dt) as usize)
+                .map(|_| {
+                    p = approach(v, target, dt, p);
+                    self.engine += (p.throttle - self.engine) * (dt / 0.2);
+                    let drag = 0.4 + self.power * (v / self.top).powi(2);
+                    v = (v + (self.engine * self.power - drag - 9.0 * p.brake - self.slope) * dt).max(0.0);
+                    v
+                })
+                .collect()
+        }
     }
 
     #[test]
-    fn throttle_rises_gradually_when_the_car_is_slow() {
-        let first = approach(20.0, 30.0, 1.0 / 60.0, Pedals::default());
-        assert!(first.throttle > 0.0 && first.throttle < 0.02, "{first:?}");
-        assert_eq!(first.brake, 0.0);
-        let later = run(20.0, 30.0, 60, Pedals::default());
-        assert!(later.throttle > first.throttle && later.throttle <= 0.56, "{later:?}");
-        assert_eq!(later.brake, 0.0);
+    fn every_car_settles_on_the_set_speed_without_running_past_it() {
+        for (power, top) in [(3.5, 38.0), (6.0, 55.0), (12.0, 75.0)] {
+            for (from, target) in [(12.0, 28.0), (28.0, 28.0), (28.0, 14.0), (20.0, 21.0)] {
+                let v = Car::new(power, top, 0.0).drive(from, target, 40.0);
+                let last = &v[v.len() - 600..];
+                assert!(last.iter().all(|v| (v - target).abs() < 0.5), "{power} {from}->{target}: {:?}", last.last());
+                let past = v.iter().map(|v| if target >= from { v - target } else { target - v }).fold(0.0, f32::max);
+                assert!(past < 1.0, "{power} {from}->{target}: {past} past");
+            }
+        }
     }
 
     #[test]
-    fn brake_rises_gradually_when_the_car_is_fast() {
-        let coast = run(31.0, 30.0, 30, Pedals { throttle: 0.4, brake: 0.0, trim: 0.4 });
-        assert!(coast.throttle < 0.4, "{coast:?}");
-        assert_eq!(coast.brake, 0.0);
-        let first = approach(36.0, 30.0, 1.0 / 60.0, Pedals::default());
-        assert!(first.brake > 0.0 && first.brake < 0.02, "{first:?}");
-        assert_eq!(first.throttle, 0.0);
-        let later = run(36.0, 30.0, 90, Pedals::default());
-        assert!(later.brake > first.brake && later.brake <= MAX_BRAKE, "{later:?}");
-        assert_eq!(later.throttle, 0.0);
+    fn starting_at_the_current_speed_hardly_changes_it() {
+        for (power, top) in [(3.5, 38.0), (12.0, 75.0)] {
+            let v = Car::new(power, top, 0.0).drive(25.0, 25.0, 30.0);
+            assert!(v.iter().all(|v| (v - 25.0).abs() < 1.6), "{:?}", v.iter().copied().fold(25.0, f32::min));
+        }
+    }
+
+    #[test]
+    fn hills_are_learned() {
+        for slope in [1.0, -1.0] {
+            let v = Car::new(6.0, 55.0, slope).drive(20.0, 20.0, 40.0);
+            assert!((v[v.len() - 1] - 20.0).abs() < 0.6, "{slope}: {}", v[v.len() - 1]);
+        }
     }
 
     #[test]
     fn a_single_frame_never_jumps_the_pedals() {
-        let up = approach(10.0, 40.0, 1.0 / 60.0, Pedals::default());
-        let down = approach(40.0, 10.0, 1.0 / 60.0, Pedals { throttle: 0.8, brake: 0.0, trim: 0.8 });
+        let up = approach(10.0, 40.0, 1.0 / 60.0, Pedals { speed: 10.0, ..Pedals::default() });
         assert!(up.throttle <= THROTTLE_RATE / 60.0 + 1e-6);
-        assert!(down.throttle >= 0.8 - THROTTLE_RATE / 60.0 - 1e-6);
-        assert!(down.brake <= BRAKE_RATE / 60.0 + 1e-6);
+        let down = approach(40.0, 10.0, 1.0 / 60.0, Pedals { throttle: 0.8, trim: 0.8, speed: 40.0, ..Pedals::default() });
+        assert!(down.throttle >= 0.8 - THROTTLE_OFF_RATE / 60.0 - 1e-6 && down.brake <= BRAKE_RATE / 60.0 + 1e-6);
     }
 
     #[test]
@@ -462,15 +515,6 @@ mod tests {
     }
 
     #[test]
-    fn staying_under_the_set_speed_keeps_adding_throttle() {
-        // 72 mph held against a 74 mph set speed. The old push alone stayed near 0.26.
-        let held = run(31.9, 33.2, 180, Pedals::default());
-        assert!(held.throttle > 0.55, "{held:?}");
-        assert!(held.trim > 0.40, "{held:?}");
-        assert_eq!(held.brake, 0.0);
-    }
-
-    #[test]
     fn a_brake_keeps_the_saved_speed_and_leaving_the_car_wipes_it() {
         assert!(!forgets_saved_speed("brake"));
         assert!(!forgets_saved_speed("hotkey"));
@@ -489,8 +533,14 @@ mod tests {
         assert_eq!(engage_target(24.0, 12.0), Some(24.0));
         assert_eq!(engage_target(24.0, 4.0), None);
         assert_eq!(engage_target(0.0, 4.0), None);
-        assert_eq!(set_target(18.0), Some(18.0));
-        assert_eq!(set_target(4.0), None);
+    }
+
+    #[test]
+    fn faster_and_slower_work_before_cruise_holds() {
+        assert_eq!(nudged(24.0, 10.0, 2, 1.0), 26.0);
+        assert_eq!(nudged(0.0, 18.0, -1, 1.0), 17.0);
+        assert_eq!(nudged(0.0, 0.0, 1, 1.0), MIN_MS + 1.0);
+        assert_eq!(nudged(MIN_MS, 20.0, -3, 1.0), MIN_MS);
     }
 
     #[test]
@@ -516,84 +566,61 @@ mod tests {
         assert!(!cruise_model(0, false, false, false));
     }
 
-    #[test]
-    fn dpad_split_follows_the_setting_even_when_cruise_is_not_holding() {
-        assert!(pad_split_active(true, true));
-        assert!(!pad_split_active(true, false));
-        assert!(!pad_split_active(false, true));
-        assert!(!pad_split_active(false, false));
+    /// Presses (down, up, in ms) on one side; when cruise was asked for, and when the game saw the button.
+    fn presses(mode: PadMode, presses: &[(u64, u64)]) -> (Vec<u64>, Vec<u64>) {
+        let (bit, t0) = (1 << 8, Instant::now());
+        let (mut side, mut prev) = (SideTap::default(), 0);
+        let (mut acts, mut seen) = (Vec::new(), Vec::new());
+        for ms in (0..3000).step_by(10) {
+            let buttons = if presses.iter().any(|(a, b)| (*a..*b).contains(&ms)) { bit } else { 0 };
+            let (out, act) = pad_side(buttons | 1, prev, bit, t0 + Duration::from_millis(ms), &mut side, mode);
+            assert_eq!(out & 1, 1, "the other buttons are left alone");
+            if act == SideAct::Cruise {
+                acts.push(ms);
+            }
+            if out & bit != 0 {
+                seen.push(ms);
+            }
+            prev = buttons;
+        }
+        (acts, seen)
     }
 
     #[test]
-    fn dpad_sets_resumes_and_adjusts_cruise_instead_of_blinking() {
-        let left = 1 << 8;
-        let right = 1 << 9;
-        assert_eq!(pad_cruise_step(0, left, false, left, right), (PadCruise::SetCurrent, 0));
-        assert_eq!(pad_cruise_step(0, right, false, left, right), (PadCruise::Resume, 0));
-        assert_eq!(pad_cruise_step(0, left, true, left, right), (PadCruise::Slower, 0));
-        assert_eq!(pad_cruise_step(0, right, true, left, right), (PadCruise::Faster, 0));
-        assert_eq!(pad_cruise_step(left, left, true, left, right), (PadCruise::None, 0));
-        assert_eq!(pad_cruise_step(0, left | right, false, left, right), (PadCruise::None, 0));
-    }
-
-    fn tap(buttons: u32, prev: u32, bit: u32, now: Instant, side: &mut SideTap, easy: bool) -> (u32, SideAct) {
-        pad_side(buttons, prev, bit, now, side, easy)
+    fn cruise_only_answers_every_press_at_once() {
+        // slow, quick and very quick presses alike
+        let (acts, seen) = presses(PadMode::Direct, &[(0, 200), (300, 380), (420, 470), (500, 560)]);
+        assert_eq!(acts, [200, 380, 470, 560]);
+        assert!(seen.is_empty(), "never blinks");
     }
 
     #[test]
-    fn easy_cruise_uses_one_press_and_a_double_press_blinks() {
-        let bit = 1 << 8;
-        let t0 = Instant::now();
-        let mut side = SideTap::default();
-        let (seen, act) = tap(bit, 0, bit, t0, &mut side, true);
-        assert_eq!((seen & bit, act), (0, SideAct::None));
-        let (seen, act) = tap(0, bit, bit, t0 + Duration::from_millis(40), &mut side, true);
-        assert_eq!((seen & bit, act), (0, SideAct::None));
-        let (seen, act) = tap(0, 0, bit, t0 + Duration::from_millis(40) + PAD_DOUBLE, &mut side, true);
-        assert_eq!((seen & bit, act), (0, SideAct::Cruise));
-
-        let mut side = SideTap::default();
-        tap(bit, 0, bit, t0, &mut side, true);
-        tap(0, bit, bit, t0 + Duration::from_millis(40), &mut side, true);
-        let (seen, act) = tap(bit, 0, bit, t0 + Duration::from_millis(120), &mut side, true);
-        assert_eq!((seen & bit, act), (0, SideAct::None));
-        let (seen, act) = tap(0, bit, bit, t0 + Duration::from_millis(160), &mut side, true);
-        assert_eq!(act, SideAct::None);
-        assert_ne!(seen & bit, 0);
-        let (seen, act) = tap(0, 0, bit, t0 + Duration::from_millis(160) + PAD_BLINK, &mut side, true);
-        assert_eq!((seen & bit, act), (0, SideAct::None));
-    }
-
-    #[test]
-    fn without_easy_cruise_one_press_blinks_and_a_double_press_works_cruise() {
-        let bit = 1 << 9;
-        let t0 = Instant::now();
-        let mut side = SideTap::default();
-        tap(bit, 0, bit, t0, &mut side, false);
-        tap(0, bit, bit, t0 + Duration::from_millis(40), &mut side, false);
-        let (seen, act) = tap(0, 0, bit, t0 + Duration::from_millis(40) + PAD_DOUBLE, &mut side, false);
-        assert_eq!(act, SideAct::None);
-        assert_ne!(seen & bit, 0);
-
-        let mut side = SideTap::default();
-        tap(bit, 0, bit, t0, &mut side, false);
-        tap(0, bit, bit, t0 + Duration::from_millis(40), &mut side, false);
-        tap(bit, 0, bit, t0 + Duration::from_millis(120), &mut side, false);
-        let (seen, act) = tap(0, bit, bit, t0 + Duration::from_millis(160), &mut side, false);
-        assert_eq!((seen & bit, act), (0, SideAct::Cruise));
+    fn one_press_and_double_press_split_cruise_from_the_blinkers() {
+        let (acts, seen) = presses(PadMode::Single, &[(0, 150)]);
+        assert!(acts.len() == 1 && seen.is_empty());
+        let (acts, seen) = presses(PadMode::Single, &[(0, 150), (300, 450)]);
+        assert!(acts.is_empty() && !seen.is_empty());
+        let (acts, seen) = presses(PadMode::Double, &[(0, 150)]);
+        assert!(acts.is_empty() && !seen.is_empty());
+        let (acts, seen) = presses(PadMode::Double, &[(0, 150), (300, 450)]);
+        assert!(acts.len() == 1 && seen.is_empty());
     }
 
     #[test]
     fn a_dpad_hold_still_reaches_the_game() {
-        let bit = 1 << 8;
-        let t0 = Instant::now();
-        let mut side = SideTap::default();
-        tap(bit, 0, bit, t0, &mut side, true);
-        let (seen, act) = tap(bit, bit, bit, t0 + PAD_HOLD, &mut side, true);
-        assert_eq!(act, SideAct::None);
-        assert_ne!(seen & bit, 0);
-        let (seen, act) = tap(0, bit, bit, t0 + PAD_HOLD + Duration::from_millis(20), &mut side, true);
-        assert_eq!((seen & bit, act), (0, SideAct::None));
+        for mode in [PadMode::Double, PadMode::Single, PadMode::Direct] {
+            let (acts, seen) = presses(mode, &[(0, 900)]);
+            assert!(acts.is_empty(), "{mode:?}");
+            assert_eq!((seen[0], seen[seen.len() - 1]), (250, 890), "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn left_sets_or_slows_and_right_resumes_or_speeds_up() {
+        assert_eq!(pad_cruise(false, false), PadCruise::SetCurrent);
+        assert_eq!(pad_cruise(true, false), PadCruise::Resume);
+        assert_eq!(pad_cruise(false, true), PadCruise::Slower);
+        assert_eq!(pad_cruise(true, true), PadCruise::Faster);
     }
 
     #[test]

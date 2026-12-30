@@ -56,22 +56,20 @@ fn lower_spot(spot: Spot) -> bool {
 /// With the plate on, the gap is the bezel, so the plate covers the letters and a margin around them.
 pub fn radius(rim: f32, s: f32, used: f32, th: f32, panel: bool, spot: Spot, loose: bool) -> f32 {
     let inner = rim + used;
-    let gap = if panel { crate::dial::bezel(th, s) } else if loose { 10.0 * s } else { 5.0 * s };
-    if lower_spot(spot) {
-        inner + gap + th * 0.82
+    let gap = if panel {
+        crate::dial::bezel(th, s)
+    } else if loose {
+        10.0 * s
     } else {
-        inner + gap + th * 0.22
-    }
+        5.0 * s
+    };
+    if lower_spot(spot) { inner + gap + th * 0.82 } else { inner + gap + th * 0.22 }
 }
 
 /// Outer edge of this wrapped line, measured from the centre. The next line on the same spot starts here.
 pub fn outer(radius: f32, th: f32, s: f32, spot: Spot) -> f32 {
     let pad = crate::dial::bezel(th, s);
-    if lower_spot(spot) {
-        radius + th * 0.28 + pad
-    } else {
-        radius + th * 0.88 + pad
-    }
+    if lower_spot(spot) { radius + th * 0.28 + pad } else { radius + th * 0.88 + pad }
 }
 
 /// Draw `text` along the arc for `spot`. `turn` is radians, positive clockwise.
@@ -365,12 +363,7 @@ fn blit_glyph(
                 w,
                 px,
                 py,
-                [
-                    (color[0] * 255.0).round() as u8,
-                    (color[1] * 255.0).round() as u8,
-                    (color[2] * 255.0).round() as u8,
-                    a,
-                ],
+                [(color[0] * 255.0).round() as u8, (color[1] * 255.0).round() as u8, (color[2] * 255.0).round() as u8, a],
             );
         }
     }

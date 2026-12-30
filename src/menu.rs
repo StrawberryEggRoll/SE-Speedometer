@@ -17,10 +17,15 @@ const SID_BASE: u32 = 0x4000_0000;
 /// One active row: item pointer, then the setting id, then the row kind.
 const ROW: usize = 16;
 const MAX_ROWS: usize = 512;
+/// Larger name tables than this are refused (the nightly of 2026-12-30 has 81 MB).
+const MAX_TABLE: u64 = 512 << 20;
 
-const SYM_PAGE: &[u8] = b"_RNvNtNtCshWHTkBDDqRV_7pengvin12pengvin_menu4page19PENGVIN_PAGE_ACTIVE";
-const SYM_TAB: &[u8] = b"_RNvNtNtCshWHTkBDDqRV_7pengvin12pengvin_menu4page13ACTIVE_TAB_ID";
-const SYM_ITEMS: &[u8] = b"_RNvNtNtCshWHTkBDDqRV_7pengvin12pengvin_menu4page16ACTIVE_TAB_ITEMS";
+/// Rust symbol names carry a code that changes with every PengVIn build, so only their ends are compared.
+const SYMBOLS: [&[u8]; 3] = [
+    b"_7pengvin12pengvin_menu4page19PENGVIN_PAGE_ACTIVE",
+    b"_7pengvin12pengvin_menu4page13ACTIVE_TAB_ID",
+    b"_7pengvin12pengvin_menu4page16ACTIVE_TAB_ITEMS",
+];
 
 struct Menu {
     page: usize,
@@ -29,6 +34,11 @@ struct Menu {
 }
 
 static MENU: OnceLock<Option<Menu>> = OnceLock::new();
+
+/// Whether this PengVIn build lets the settings page be recognised. Without it there is no window of our own.
+pub fn available() -> bool {
+    MENU.get_or_init(locate).is_some()
+}
 
 /// True while the PengVIn Mods page is showing one of `ids`.
 pub fn settings_page_open(host: &Host, ids: &[u32]) -> bool {
@@ -66,7 +76,7 @@ pub fn settings_page_open(host: &Host, ids: &[u32]) -> bool {
 }
 
 fn rows_show_settings(rows: &[u8], ids: &[u32]) -> bool {
-    if rows.len() % ROW != 0 {
+    if !rows.len().is_multiple_of(ROW) {
         return false;
     }
     for row in rows.chunks_exact(ROW) {
@@ -86,10 +96,8 @@ fn rows_show_settings(rows: &[u8], ids: &[u32]) -> bool {
 fn locate() -> Option<Menu> {
     let maps = std::fs::read_to_string("/proc/self/maps").ok()?;
     let (base, path) = pengvin_image(&maps)?;
-    let page = base.checked_add(symbol(&path, SYM_PAGE)?)?;
-    let tab = base.checked_add(symbol(&path, SYM_TAB)?)?;
-    let items = base.checked_add(symbol(&path, SYM_ITEMS)?)?;
-    Some(Menu { page, tab, items })
+    let at = symbols(&path)?;
+    Some(Menu { page: base.checked_add(at[0])?, tab: base.checked_add(at[1])?, items: base.checked_add(at[2])? })
 }
 
 fn pengvin_image(maps: &str) -> Option<(usize, String)> {
@@ -114,7 +122,7 @@ fn pengvin_image(maps: &str) -> Option<(usize, String)> {
     None
 }
 
-fn symbol(path: &str, name: &[u8]) -> Option<usize> {
+fn symbols(path: &str) -> Option<[usize; 3]> {
     let mut file = File::open(path).ok()?;
     let mut ident = [0u8; 64];
     file.read_exact(&mut ident).ok()?;
@@ -143,13 +151,13 @@ fn symbol(path: &str, name: &[u8]) -> Option<usize> {
         }
     }
     let (sym_off, sym_size, str_index) = symtab?;
-    if str_index >= shnum as usize || sym_size < 24 || sym_size > 64 * 1024 * 1024 {
+    if str_index >= shnum as usize || !(24..=MAX_TABLE).contains(&sym_size) {
         return None;
     }
     let str_sh = &sections[str_index * shentsize as usize..];
     let str_off = u64::from_le_bytes(str_sh[24..32].try_into().ok()?);
     let str_size = u64::from_le_bytes(str_sh[32..40].try_into().ok()?);
-    if str_size == 0 || str_size > 64 * 1024 * 1024 {
+    if !(1..=MAX_TABLE).contains(&str_size) {
         return None;
     }
     let mut syms = vec![0u8; sym_size as usize];
@@ -158,15 +166,20 @@ fn symbol(path: &str, name: &[u8]) -> Option<usize> {
     file.read_exact(&mut syms).ok()?;
     file.seek(SeekFrom::Start(str_off)).ok()?;
     file.read_exact(&mut strs).ok()?;
+    let mut found = [0usize; 3];
     for sym in syms.chunks_exact(24) {
         let name_off = u32::from_le_bytes(sym[0..4].try_into().ok()?) as usize;
         let value = u64::from_le_bytes(sym[8..16].try_into().ok()?);
-        if name_off >= strs.len() || value == 0 {
-            continue;
+        let Some(name) = strs.get(name_off..).filter(|_| value != 0) else { continue };
+        // Only names of about the right length are looked at. The compiler may add an ending after a dot.
+        let Some(end) = name.iter().take(128).position(|&b| b == 0 || b == b'.') else { continue };
+        for (at, want) in found.iter_mut().zip(SYMBOLS) {
+            if name[..end].ends_with(want) {
+                *at = value as usize;
+            }
         }
-        let end = strs[name_off..].iter().position(|&b| b == 0).map(|n| name_off + n)?;
-        if &strs[name_off..end] == name {
-            return Some(value as usize);
+        if found.iter().all(|at| *at != 0) {
+            return Some(found);
         }
     }
     None
@@ -202,17 +215,11 @@ mod tests {
         assert!(!rows_show_settings(&root, &ours));
     }
 
+    /// Run with PENGVIN_BIN=<path of a pengvin binary> to check a new build.
     #[test]
     fn pengvin_binary_still_names_the_mods_page() {
-        let path = "/home/kyle/steam-headless/home/.local/share/PengVIn/current/pengvin";
-        if !std::path::Path::new(path).exists() {
-            return;
-        }
-        let page = symbol(path, SYM_PAGE).expect("PengVIn page flag");
-        let tab = symbol(path, SYM_TAB).expect("PengVIn tab id");
-        let items = symbol(path, SYM_ITEMS).expect("PengVIn settings rows");
-        assert_ne!(page, 0);
-        assert_ne!(tab, page);
-        assert_ne!(items, tab);
+        let Ok(path) = std::env::var("PENGVIN_BIN") else { return };
+        let [page, tab, items] = symbols(&path).expect("the page flag, the tab id and the rows");
+        assert!(page != 0 && tab != page && items != tab);
     }
 }

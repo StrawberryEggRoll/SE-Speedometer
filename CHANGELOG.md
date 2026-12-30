@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5.0 (2026-12-30)
+
+- Fixed: the settings window didn't open on PengVIn's newest nightly builds.
+- **D-pad for cruise control** replaces Easy cruise control and has a third choice, **Cruise only**: left sets your speed or lowers it, right resumes or raises it, each with a single press and no waiting. The D-pad never blinks then. Your old choice is kept.
+- **Page Up** and **Page Down** change the set speed while cruise control is off, too. End then takes that speed.
+- The set speed is dimmed while cruise control isn't holding it.
+- Below 14 mph, a message says that cruise control needs more speed.
+- Cruise control holds the speed more closely, and no longer overshoots when it resumes.
+
 ## 2.4.1 (2026-12-27)
 
 - In the settings window, Enter or A turns an on or off setting. Left and right still change positions, units, and the other rows that are not on or off.

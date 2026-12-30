@@ -15,7 +15,11 @@ Shows your speed while you drive the steely wheely automobiley (the car game): o
 - **Background around the speedometer**, off at first, and only when the dial is on: with the transparent background on, one see-through ring around the speedometer instead of a plate on each line. The ring is the same thickness all the way around, as thick as the largest line's background
 - **Wrap around the speedometer**, off at first, and only when the dial is on: curves those lines around the dial. The position rows still choose the spot. With the transparent background on, the plate reaches the speedometer
 - **Fine adjustments**: size is 10 to 32. Left / right and up / down run from -120 to 120. With wrap off they move the line right or down. With wrap on, left and right slide it around the speedometer, and up and down move it away or toward the speedometer. Esc or B goes back
-- **Cruise Control / Tempomat**, off at first. **End** holds the current speed: the car speeds up and slows down gradually to keep it. **Page Up** raises the set speed, **Page Down** lowers it. **Cruise speed step** sets how many mph or km/h each press changes it, from 1 to 20. Brake or End lets go, and the set speed stays until you get out of the car. End again takes that same speed. A crash or getting stuck also lets go. Cruise control works on cars and motorcycles, and stays off on bicycles. While this setting is on and you are driving, even after the hold lets go, one **D-pad** press blinks and a double press works cruise. **Easy cruise control** swaps that: one press works cruise, and a double press blinks. **D-pad left** sets the current speed, or lowers the set speed if cruise is on. **D-pad right** takes the set speed again, or raises it if cruise is on. Those two buttons are the blinkers again when Cruise Control is off. A hold still opens the radio wheel or the character wheel. **Cruise controls** puts those defaults back. The keys can be changed in the same settings page
+- **Cruise Control / Tempomat**, off at first. It holds your speed: the car speeds up and slows down gently to keep it. For cars and motorcycles, from 14 mph
+  - **Keyboard:** **End** takes your current speed, lets go, and takes the same speed again. **Page Up** and **Page Down** raise and lower the set speed, also while cruise is off
+  - **Controller:** **D-pad left** sets your current speed, or lowers the set speed if cruise is on. **D-pad right** takes the saved speed again, or raises it if cruise is on. **D-pad for cruise control** chooses how: a **double press** (one press blinks), **one press** (a double press blinks), or **cruise only** (every press counts at once, and the D-pad never blinks). Holding the D-pad still opens the radio wheel or the character wheel
+  - Brake, a crash or getting stuck lets go. The set speed stays, dimmed, until you get out
+  - **Cruise speed step** sets how many mph or km/h one press is, from 1 to 20
 - **The number's size**: 11 steps, from small to huge
 - **Without the compass?** Then your speed can sit right at the top edge
 - **Out of the way** on foot, in the first-person car view (the dashboard has its own), on the phone and on loading screens
@@ -35,7 +39,7 @@ Shows your speed while you drive the steely wheely automobiley (the car game): o
 2. Extract the zip from **Releases** on this page into `~/.local/share/PengVIn/mods/`. Make the `mods` folder if it's missing.
 3. Switch SE Speedometer on in the PengVIn Launcher, under Mods.
 
-**Requires** PengVIn stable 0.3.1 (2aba0df) or newer, or unstable 00ca019 or newer, and game version 1.0.2.1.
+**Requires** PengVIn stable 0.3.1 (2aba0df) or newer, or nightly 00ca019 or newer, and game version 1.0.2.1.
 
 ## Settings
 
@@ -68,9 +72,9 @@ The Settings menu lists only what applies now. With the speedometer on:
 | Background around the speedometer | off / on. Only when the dial and transparent background are on |
 | Wrap around the speedometer | off / on. Only when the dial is on |
 | Cruise Control / Tempomat | on / off |
-| Easy cruise control | on / off. Only when cruise control is on. On: one D-pad press works cruise, and a double press blinks. Off: one press blinks, and a double press works cruise |
+| D-pad for cruise control | Double press / One press / Cruise only. Only when cruise control is on |
 | Cruise speed step | 1 to 20, default 1 |
-| Cruise controls | Set to default. End, Page Up, Page Down, and the D-pad cruise controls. Applies the next time the game starts |
+| Cruise controls | Set to default: End, Page Up, Page Down and the D-pad. Applies the next time the game starts |
 | Fine adjustments | size and offset for the lines that are on, and the compass number size when that is Digital |
 | Toggle speedometer | the key, default F8 |
 | Cruise Control / Tempomat | the key, default End |

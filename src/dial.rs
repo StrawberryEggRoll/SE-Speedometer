@@ -42,6 +42,10 @@ pub struct Units {
 pub const MPH: Units = Units { name: "MPH", per_ms: 2.236_936, max: 160.0, red: 140.0, dial_step: 20.0, wheel_step: 10.0 };
 pub const KMH: Units = Units { name: "KM/H", per_ms: 3.6, max: 280.0, red: 220.0, dial_step: 40.0, wheel_step: 20.0 };
 
+pub fn units(kmh: bool) -> &'static Units {
+    if kmh { &KMH } else { &MPH }
+}
+
 fn alpha(c: [f32; 4], a: f32) -> [f32; 4] {
     [c[0], c[1], c[2], c[3] * a]
 }
@@ -102,26 +106,15 @@ impl Spot {
 }
 
 /// Dropdown labels for [`Spot`], in the same order.
-pub const SPOTS: [&str; 9] = [
-    "Above",
-    "Below",
-    "Top left",
-    "Top right",
-    "Left",
-    "Right",
-    "Bottom left",
-    "Bottom right",
-    "Center",
-];
+pub const SPOTS: [&str; 9] =
+    ["Above", "Below", "Top left", "Top right", "Left", "Right", "Bottom left", "Bottom right", "Center"];
 
 /// Default bottom-right speed spot: the middle of the block, same as before.
 #[cfg_attr(not(test), allow(dead_code))]
 pub const SPEED_SPOT: u32 = 8;
 pub const SPEED_SIZE: f32 = 28.0;
 /// Dial-off slots. Spot 1 is the top line, and each later spot sits below it.
-pub const SLOTS: [&str; 8] = [
-    "Spot 1", "Spot 2", "Spot 3", "Spot 4", "Spot 5", "Spot 6", "Spot 7", "Spot 8",
-];
+pub const SLOTS: [&str; 8] = ["Spot 1", "Spot 2", "Spot 3", "Spot 4", "Spot 5", "Spot 6", "Spot 7", "Spot 8"];
 pub const SLOT_COUNT: u32 = 8;
 
 /// One piece of HUD text and the spot it was assigned.
@@ -226,7 +219,13 @@ fn spot_origin_gap(spot: Spot, cx: f32, cy: f32, hw: f32, hh: f32, gap: f32) -> 
 
 /// Gap from the speedometer to the first line. The round dial keeps the old gap. With the dial off, the lines sit a little farther apart.
 fn line_gap(corner_on: bool, ring: bool, th: f32, s: f32) -> f32 {
-    if ring { bezel(th, s) } else if corner_on { 18.0 * s } else { 28.0 * s }
+    if ring {
+        bezel(th, s)
+    } else if corner_on {
+        18.0 * s
+    } else {
+        28.0 * s
+    }
 }
 
 /// Gap between two lines that share a spot.
@@ -243,7 +242,19 @@ fn draw_ring(o: &Overlay, cx: f32, cy: f32, rim: f32, thickness: f32) {
 }
 
 /// Ring thickness: at least the largest line's background, and far enough to stay behind stacked lines.
-fn ring_thickness(o: &Overlay, lines: &[Extra<'_>], corner_on: bool, wrap_on: bool, loose: bool, cx: f32, cy: f32, hw: f32, hh: f32, rim: f32, s: f32) -> f32 {
+fn ring_thickness(
+    o: &Overlay,
+    lines: &[Extra<'_>],
+    corner_on: bool,
+    wrap_on: bool,
+    loose: bool,
+    cx: f32,
+    cy: f32,
+    hw: f32,
+    hh: f32,
+    rim: f32,
+    s: f32,
+) -> f32 {
     let mut thick = 0.0f32;
     let mut used = [0.0f32; 9];
     let mut stacked = [false; 9];
@@ -343,11 +354,8 @@ pub fn extras(o: &Overlay, lines: &[Extra<'_>], corner_on: bool, panel_on: bool,
             let radius = (base - oy).max(wrim + used[slot] + 4.0 * s);
             let turn = if radius > 1.0 { ox / radius } else { 0.0 };
             crate::wrap::draw(o, line.text, size * s, line.color, wcx, wcy, radius, spot, turn, plated, wrim + used[slot], s);
-            used[slot] = if panel_on {
-                crate::wrap::outer(radius, th, s, spot) - wrim
-            } else {
-                used[slot] + th + stack_gap(corner_on, s)
-            };
+            used[slot] =
+                if panel_on { crate::wrap::outer(radius, th, s, spot) - wrim } else { used[slot] + th + stack_gap(corner_on, s) };
             continue;
         }
         // On the ring, the line sits a bezel outside the rim so the ring stays behind the letters.
@@ -421,7 +429,14 @@ fn stack_off(o: &Overlay, lines: &[Extra<'_>], panel_on: bool) {
 pub fn corner_speed(o: &Overlay, u: &Units, value: f32, panel_on: bool, ring_on: bool) {
     let text = format!("{} {}", whole(value), u.name);
     let c = if value.round() >= u.red { RED } else { WHITE };
-    extras(o, &[Extra { text: &text, size: SPEED_SIZE, color: c, spot: Spot::Center, slot: 4, ox: 0.0, oy: 0.0 }], false, panel_on, false, ring_on);
+    extras(
+        o,
+        &[Extra { text: &text, size: SPEED_SIZE, color: c, spot: Spot::Center, slot: 4, ox: 0.0, oy: 0.0 }],
+        false,
+        panel_on,
+        false,
+        ring_on,
+    );
 }
 
 /// The bottom-right speed as a line, so it can share the same spots as the other readouts.
@@ -480,8 +495,17 @@ fn top(at_edge: bool) -> f32 {
 
 /// The number's sizes to choose from: name and height on a 1080p screen.
 pub const SIZES: [(&str, f32); 11] = [
-    ("10", 10.0), ("12", 12.0), ("14", 14.0), ("16", 16.0), ("18", 18.0), ("20", 20.0),
-    ("24", 24.0), ("28", 28.0), ("32", 32.0), ("40", 40.0), ("48", 48.0),
+    ("10", 10.0),
+    ("12", 12.0),
+    ("14", 14.0),
+    ("16", 16.0),
+    ("18", 18.0),
+    ("20", 20.0),
+    ("24", 24.0),
+    ("28", 28.0),
+    ("32", 32.0),
+    ("40", 40.0),
+    ("48", 48.0),
 ];
 /// Size 12.
 pub const DEFAULT_SIZE: u32 = 1;
@@ -571,12 +595,16 @@ mod tests {
         for u in [&MPH, &KMH] {
             let r = record(1920.0, 1080.0, |o| corner(o, u, 0.0));
             // (left, top, right, bottom) of the numbers around the dial; the speed and the unit come last
-            let mut boxes: Vec<[f32; 4]> = r.lines().filter(|l| l.starts_with("text")).map(|l| {
-                let mut f = l.split('\t').skip(1);
-                let n: Vec<f32> = f.next().unwrap().split(' ').map(|x| x.parse().unwrap()).collect();
-                let (h, w) = (n[2] * 17.0, f.next().unwrap().len() as f32 * n[2] * 17.0 * 0.64);
-                [n[0] - w / 2.0, n[1], n[0] + w / 2.0, n[1] + h]
-            }).collect();
+            let mut boxes: Vec<[f32; 4]> = r
+                .lines()
+                .filter(|l| l.starts_with("text"))
+                .map(|l| {
+                    let mut f = l.split('\t').skip(1);
+                    let n: Vec<f32> = f.next().unwrap().split(' ').map(|x| x.parse().unwrap()).collect();
+                    let (h, w) = (n[2] * 17.0, f.next().unwrap().len() as f32 * n[2] * 17.0 * 0.64);
+                    [n[0] - w / 2.0, n[1], n[0] + w / 2.0, n[1] + h]
+                })
+                .collect();
             boxes.truncate(boxes.len() - 2);
             assert!(boxes.len() > 5);
             for (i, a) in boxes.iter().enumerate() {
@@ -610,18 +638,52 @@ mod tests {
 
     #[test]
     fn extras_draw_the_lines_that_are_on_and_skip_the_ones_that_are_off() {
-        let all = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Bravado Banshee", size: NAME_SIZE, color: NAME_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-            Extra { text: "banshee", size: MODEL_SIZE, color: MODEL_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-            Extra { text: "Gear 3", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-            Extra { text: "Cruise 62 MPH", size: CRUISE_SIZE, color: CRUISE_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-        ], true, false, false, false));
-        assert!(all.contains("Bravado Banshee") && all.contains("banshee") && all.contains("Gear 3") && all.contains("Cruise 62 MPH"));
+        let all = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[
+                    Extra {
+                        text: "Bravado Banshee",
+                        size: NAME_SIZE,
+                        color: NAME_COLOR,
+                        spot: Spot::Above,
+                        slot: 0,
+                        ox: 0.0,
+                        oy: 0.0,
+                    },
+                    Extra { text: "banshee", size: MODEL_SIZE, color: MODEL_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
+                    Extra { text: "Gear 3", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
+                    Extra {
+                        text: "Cruise 62 MPH",
+                        size: CRUISE_SIZE,
+                        color: CRUISE_COLOR,
+                        spot: Spot::Above,
+                        slot: 0,
+                        ox: 0.0,
+                        oy: 0.0,
+                    },
+                ],
+                true,
+                false,
+                false,
+                false,
+            )
+        });
+        assert!(
+            all.contains("Bravado Banshee") && all.contains("banshee") && all.contains("Gear 3") && all.contains("Cruise 62 MPH")
+        );
         let none = record(1920.0, 1080.0, |o| extras(o, &[], true, false, false, false));
         assert!(!none.contains("text"));
-        let gear_only = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear R", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-        ], false, false, false, false));
+        let gear_only = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[Extra { text: "Gear R", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 }],
+                false,
+                false,
+                false,
+                false,
+            )
+        });
         assert!(gear_only.contains("Gear R") && !gear_only.contains("banshee"));
         for l in all.lines().filter(|l| l.starts_with("text")) {
             let y: f32 = l.split('\t').nth(1).unwrap().split(' ').nth(1).unwrap().parse().unwrap();
@@ -632,22 +694,72 @@ mod tests {
 
     #[test]
     fn assigned_spots_sit_around_the_dial_and_the_panel_can_be_drawn() {
-        let around = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Bravado Banshee", size: NAME_SIZE, color: NAME_COLOR, spot: Spot::TopLeft, slot: 0, ox: 0.0, oy: 0.0 },
-            Extra { text: "banshee", size: MODEL_SIZE, color: MODEL_COLOR, spot: Spot::Right, slot: 0, ox: 0.0, oy: 0.0 },
-            Extra { text: "Cruise 62 MPH", size: CRUISE_SIZE, color: CRUISE_COLOR, spot: Spot::Below, slot: 0, ox: 0.0, oy: 0.0 },
-        ], true, true, false, false));
+        let around = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[
+                    Extra {
+                        text: "Bravado Banshee",
+                        size: NAME_SIZE,
+                        color: NAME_COLOR,
+                        spot: Spot::TopLeft,
+                        slot: 0,
+                        ox: 0.0,
+                        oy: 0.0,
+                    },
+                    Extra { text: "banshee", size: MODEL_SIZE, color: MODEL_COLOR, spot: Spot::Right, slot: 0, ox: 0.0, oy: 0.0 },
+                    Extra {
+                        text: "Cruise 62 MPH",
+                        size: CRUISE_SIZE,
+                        color: CRUISE_COLOR,
+                        spot: Spot::Below,
+                        slot: 0,
+                        ox: 0.0,
+                        oy: 0.0,
+                    },
+                ],
+                true,
+                true,
+                false,
+                false,
+            )
+        });
         let text_x = |label: &str| {
-            around.lines().find(|l| l.starts_with("text") && l.ends_with(label)).unwrap()
-                .split('\t').nth(1).unwrap().split(' ').next().unwrap().parse::<f32>().unwrap()
+            around
+                .lines()
+                .find(|l| l.starts_with("text") && l.ends_with(label))
+                .unwrap()
+                .split('\t')
+                .nth(1)
+                .unwrap()
+                .split(' ')
+                .next()
+                .unwrap()
+                .parse::<f32>()
+                .unwrap()
         };
         let dial_cx = 1920.0 - 60.0 - 120.0;
         assert!(text_x("Bravado Banshee") < dial_cx - 120.0);
         assert!(text_x("banshee") > dial_cx + 120.0);
         assert!(around.contains("rect"));
-        let bare = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear 3", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::BottomRight, slot: 0, ox: 0.0, oy: 0.0 },
-        ], false, false, false, false));
+        let bare = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[Extra {
+                    text: "Gear 3",
+                    size: GEAR_SIZE,
+                    color: GEAR_COLOR,
+                    spot: Spot::BottomRight,
+                    slot: 0,
+                    ox: 0.0,
+                    oy: 0.0,
+                }],
+                false,
+                false,
+                false,
+                false,
+            )
+        });
         assert!(bare.contains("Gear 3") && !bare.contains("rect"));
         let speed = record(1920.0, 1080.0, |o| corner_speed(o, &MPH, 42.0, true, false));
         assert!(speed.contains("42 MPH") && speed.contains("rect"));
@@ -657,35 +769,97 @@ mod tests {
 
     #[test]
     fn wrapped_lines_curve_around_the_dial_and_keep_their_spots() {
-        let wrapped = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Vapid Dominator", size: NAME_SIZE, color: NAME_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Right, slot: 0, ox: 0.0, oy: 0.0 },
-        ], true, false, true, false));
+        let wrapped = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[
+                    Extra {
+                        text: "Vapid Dominator",
+                        size: NAME_SIZE,
+                        color: NAME_COLOR,
+                        spot: Spot::Above,
+                        slot: 0,
+                        ox: 0.0,
+                        oy: 0.0,
+                    },
+                    Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Right, slot: 0, ox: 0.0, oy: 0.0 },
+                ],
+                true,
+                false,
+                true,
+                false,
+            )
+        });
         assert!(wrapped.contains("V") && wrapped.contains("G"));
-        let ys: Vec<f32> = wrapped.lines().filter(|l| l.starts_with("text") && l.ends_with('V') || l.starts_with("text") && l.ends_with('r')).map(|l| {
-            l.split('\t').nth(1).unwrap().split(' ').nth(1).unwrap().parse().unwrap()
-        }).collect();
+        let ys: Vec<f32> = wrapped
+            .lines()
+            .filter(|l| l.starts_with("text") && l.ends_with('V') || l.starts_with("text") && l.ends_with('r'))
+            .map(|l| l.split('\t').nth(1).unwrap().split(' ').nth(1).unwrap().parse().unwrap())
+            .collect();
         assert!(ys.len() >= 2, "{wrapped}");
         assert!((ys[0] - ys[ys.len() - 1]).abs() > 4.0, "{wrapped}");
-        let right: Vec<f32> = wrapped.lines().filter(|l| l.starts_with("text") && (l.ends_with('G') || l.ends_with('1'))).map(|l| {
-            l.split('\t').nth(1).unwrap().split(' ').next().unwrap().parse().unwrap()
-        }).collect();
+        let right: Vec<f32> = wrapped
+            .lines()
+            .filter(|l| l.starts_with("text") && (l.ends_with('G') || l.ends_with('1')))
+            .map(|l| l.split('\t').nth(1).unwrap().split(' ').next().unwrap().parse().unwrap())
+            .collect();
         let dial_cx = 1920.0 - 60.0 - 120.0;
         assert!(right.iter().all(|x| *x > dial_cx), "{wrapped}");
-        let bigger = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear 1", size: 32.0, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-        ], true, false, false, false));
-        let scale: f32 = bigger.lines().find(|l| l.starts_with("text") && l.ends_with("Gear 1")).unwrap()
-            .split('\t').nth(1).unwrap().split(' ').nth(2).unwrap().parse().unwrap();
-        let normal = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-        ], true, false, false, false));
-        let base: f32 = normal.lines().find(|l| l.starts_with("text") && l.ends_with("Gear 1")).unwrap()
-            .split('\t').nth(1).unwrap().split(' ').nth(2).unwrap().parse().unwrap();
+        let bigger = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[Extra { text: "Gear 1", size: 32.0, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 }],
+                true,
+                false,
+                false,
+                false,
+            )
+        });
+        let scale: f32 = bigger
+            .lines()
+            .find(|l| l.starts_with("text") && l.ends_with("Gear 1"))
+            .unwrap()
+            .split('\t')
+            .nth(1)
+            .unwrap()
+            .split(' ')
+            .nth(2)
+            .unwrap()
+            .parse()
+            .unwrap();
+        let normal = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 }],
+                true,
+                false,
+                false,
+                false,
+            )
+        });
+        let base: f32 = normal
+            .lines()
+            .find(|l| l.starts_with("text") && l.ends_with("Gear 1"))
+            .unwrap()
+            .split('\t')
+            .nth(1)
+            .unwrap()
+            .split(' ')
+            .nth(2)
+            .unwrap()
+            .parse()
+            .unwrap();
         assert!(scale > base * 1.5, "{scale} {base}");
-        let plated = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-        ], true, true, false, false));
+        let plated = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 }],
+                true,
+                true,
+                false,
+                false,
+            )
+        });
         let rect = plated.lines().find(|l| l.starts_with("rect")).unwrap();
         let nums: Vec<f32> = rect.split('\t').nth(1).unwrap().split(' ').map(|n| n.parse().unwrap()).collect();
         let dial_top = 1080.0 - 70.0 - 240.0;
@@ -699,12 +873,26 @@ mod tests {
             let nums: Vec<f32> = line.split('\t').nth(1).unwrap().split(' ').take(2).map(|n| n.parse().unwrap()).collect();
             (nums[0], nums[1])
         };
-        let plain = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-        ], true, false, false, false));
-        let moved = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 40.0, oy: -25.0 },
-        ], true, false, false, false));
+        let plain = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 }],
+                true,
+                false,
+                false,
+                false,
+            )
+        });
+        let moved = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 40.0, oy: -25.0 }],
+                true,
+                false,
+                false,
+                false,
+            )
+        });
         let (x0, y0) = text_xy(&plain, "Gear 1");
         let (x1, y1) = text_xy(&moved, "Gear 1");
         assert!((x1 - x0 - 40.0).abs() < 0.1, "{x0} {x1}");
@@ -718,15 +906,36 @@ mod tests {
             let dy = y - cy;
             (dy.atan2(dx), (dx * dx + dy * dy).sqrt())
         };
-        let wrapped = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Right, slot: 0, ox: 0.0, oy: 0.0 },
-        ], true, false, true, false));
-        let clockwise = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Right, slot: 0, ox: 30.0, oy: 0.0 },
-        ], true, false, true, false));
-        let inward = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Right, slot: 0, ox: 0.0, oy: 18.0 },
-        ], true, false, true, false));
+        let wrapped = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Right, slot: 0, ox: 0.0, oy: 0.0 }],
+                true,
+                false,
+                true,
+                false,
+            )
+        });
+        let clockwise = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Right, slot: 0, ox: 30.0, oy: 0.0 }],
+                true,
+                false,
+                true,
+                false,
+            )
+        });
+        let inward = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Right, slot: 0, ox: 0.0, oy: 18.0 }],
+                true,
+                false,
+                true,
+                false,
+            )
+        });
         let (a0, r0) = polar(&wrapped);
         let (a1, _) = polar(&clockwise);
         let (a2, r2) = polar(&inward);
@@ -739,9 +948,16 @@ mod tests {
     #[test]
     fn the_plate_scales_with_the_text_and_leaves_a_bezel() {
         let plate = |size: f32| {
-            let drawn = record(1920.0, 1080.0, |o| extras(o, &[
-                Extra { text: "Gear 1", size, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-            ], true, true, false, false));
+            let drawn = record(1920.0, 1080.0, |o| {
+                extras(
+                    o,
+                    &[Extra { text: "Gear 1", size, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 }],
+                    true,
+                    true,
+                    false,
+                    false,
+                )
+            });
             let rect = drawn.lines().find(|l| l.starts_with("rect")).unwrap();
             let nums: Vec<f32> = rect.split('\t').nth(1).unwrap().split(' ').map(|n| n.parse().unwrap()).collect();
             let text = drawn.lines().find(|l| l.starts_with("text") && l.ends_with("Gear 1")).unwrap();
@@ -761,10 +977,19 @@ mod tests {
 
     #[test]
     fn the_ring_is_one_band_as_thick_as_the_largest_plate() {
-        let drawn = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "banshee", size: MODEL_SIZE, color: MODEL_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Right, slot: 0, ox: 0.0, oy: 0.0 },
-        ], true, true, false, true));
+        let drawn = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[
+                    Extra { text: "banshee", size: MODEL_SIZE, color: MODEL_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
+                    Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Right, slot: 0, ox: 0.0, oy: 0.0 },
+                ],
+                true,
+                true,
+                false,
+                true,
+            )
+        });
         assert!(drawn.contains("circle"), "{drawn}");
         assert!(!drawn.contains("rect"), "{drawn}");
         let circle = drawn.lines().find(|l| l.starts_with("circle")).unwrap();
@@ -772,81 +997,228 @@ mod tests {
         let thick = nums[7];
         let gear_plate = plate_size(GEAR_SIZE, 1.0);
         assert!((thick - gear_plate).abs() < 0.2, "{thick} {gear_plate}");
-        let stacked = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Vapid Dominator", size: NAME_SIZE, color: NAME_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-        ], true, true, true, true));
-        let stacked_thick: f32 = stacked.lines().find(|l| l.starts_with("circle")).unwrap()
-            .split('\t').nth(1).unwrap().split(' ').nth(7).unwrap().parse().unwrap();
+        let stacked = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[
+                    Extra {
+                        text: "Vapid Dominator",
+                        size: NAME_SIZE,
+                        color: NAME_COLOR,
+                        spot: Spot::Above,
+                        slot: 0,
+                        ox: 0.0,
+                        oy: 0.0,
+                    },
+                    Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
+                ],
+                true,
+                true,
+                true,
+                true,
+            )
+        });
+        let stacked_thick: f32 = stacked
+            .lines()
+            .find(|l| l.starts_with("circle"))
+            .unwrap()
+            .split('\t')
+            .nth(1)
+            .unwrap()
+            .split(' ')
+            .nth(7)
+            .unwrap()
+            .parse()
+            .unwrap();
         assert!(stacked_thick > gear_plate + 8.0, "{stacked_thick} {gear_plate}");
         let rim = 120.0;
         assert!((nums[2] - (rim + thick / 2.0)).abs() < 0.2, "{circle}");
-        let bare = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-        ], true, false, false, true));
+        let bare = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 }],
+                true,
+                false,
+                false,
+                true,
+            )
+        });
         assert!(!bare.contains("circle"), "{bare}");
     }
 
     #[test]
     fn dial_off_lines_sit_farther_apart_and_the_speed_can_move_or_hide() {
         let text_y = |drawn: &str, label: &str| {
-            drawn.lines().find(|l| l.starts_with("text") && l.ends_with(label)).unwrap()
-                .split('\t').nth(1).unwrap().split(' ').nth(1).unwrap().parse::<f32>().unwrap()
+            drawn
+                .lines()
+                .find(|l| l.starts_with("text") && l.ends_with(label))
+                .unwrap()
+                .split('\t')
+                .nth(1)
+                .unwrap()
+                .split(' ')
+                .nth(1)
+                .unwrap()
+                .parse::<f32>()
+                .unwrap()
         };
-        let dial_on = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-        ], true, false, false, false));
-        let dial_off = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-            Extra { text: "42 MPH", size: SPEED_SIZE, color: NAME_COLOR, spot: Spot::Center, slot: 1, ox: 0.0, oy: 0.0 },
-        ], false, true, true, true));
+        let dial_on = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 }],
+                true,
+                false,
+                false,
+                false,
+            )
+        });
+        let dial_off = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[
+                    Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
+                    Extra { text: "42 MPH", size: SPEED_SIZE, color: NAME_COLOR, spot: Spot::Center, slot: 1, ox: 0.0, oy: 0.0 },
+                ],
+                false,
+                true,
+                true,
+                true,
+            )
+        });
         let dial_top = 1080.0 - 70.0 - 240.0;
         assert!(text_y(&dial_on, "Gear 1") < dial_top - 18.0);
         assert!(text_y(&dial_off, "Gear 1") < text_y(&dial_off, "42 MPH"), "{dial_off}");
         assert!(dial_off.contains("42 MPH"));
         assert!(dial_off.contains("rect") && !dial_off.contains("circle"), "{dial_off}");
-        let hidden = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 },
-        ], false, false, false, false));
+        let hidden = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 0, ox: 0.0, oy: 0.0 }],
+                false,
+                false,
+                false,
+                false,
+            )
+        });
         assert!(hidden.contains("Gear 1") && !hidden.contains("42 MPH"));
     }
 
     #[test]
     fn dial_off_ignores_wrap_and_keeps_a_vertical_list() {
-        let drawn = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Bravado Banshee", size: NAME_SIZE, color: NAME_COLOR, spot: Spot::Left, slot: 0, ox: 0.0, oy: 0.0 },
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 2, ox: 0.0, oy: 0.0 },
-            Extra { text: "42 MPH", size: SPEED_SIZE, color: NAME_COLOR, spot: Spot::Center, slot: 3, ox: 0.0, oy: 0.0 },
-        ], false, false, true, true));
-        assert!(drawn.contains("text\t") && drawn.contains("Bravado Banshee") && drawn.contains("Gear 1") && drawn.contains("42 MPH"), "{drawn}");
+        let drawn = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[
+                    Extra {
+                        text: "Bravado Banshee",
+                        size: NAME_SIZE,
+                        color: NAME_COLOR,
+                        spot: Spot::Left,
+                        slot: 0,
+                        ox: 0.0,
+                        oy: 0.0,
+                    },
+                    Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 2, ox: 0.0, oy: 0.0 },
+                    Extra { text: "42 MPH", size: SPEED_SIZE, color: NAME_COLOR, spot: Spot::Center, slot: 3, ox: 0.0, oy: 0.0 },
+                ],
+                false,
+                false,
+                true,
+                true,
+            )
+        });
+        assert!(
+            drawn.contains("text\t") && drawn.contains("Bravado Banshee") && drawn.contains("Gear 1") && drawn.contains("42 MPH"),
+            "{drawn}"
+        );
         assert!(!drawn.contains("circle"), "{drawn}");
         let text_y = |label: &str| {
-            drawn.lines().find(|l| l.starts_with("text") && l.ends_with(label)).unwrap()
-                .split('\t').nth(1).unwrap().split(' ').nth(1).unwrap().parse::<f32>().unwrap()
+            drawn
+                .lines()
+                .find(|l| l.starts_with("text") && l.ends_with(label))
+                .unwrap()
+                .split('\t')
+                .nth(1)
+                .unwrap()
+                .split(' ')
+                .nth(1)
+                .unwrap()
+                .parse::<f32>()
+                .unwrap()
         };
         assert!(text_y("Bravado Banshee") < text_y("Gear 1") && text_y("Gear 1") < text_y("42 MPH"), "{drawn}");
         assert_eq!(Spot::from_choice(SPEED_SPOT), Spot::Center);
         assert_eq!(SPOTS[8], "Center");
         let text_x = |label: &str| {
-            drawn.lines().find(|l| l.starts_with("text") && l.ends_with(label)).unwrap()
-                .split('\t').nth(1).unwrap().split(' ').next().unwrap().parse::<f32>().unwrap()
+            drawn
+                .lines()
+                .find(|l| l.starts_with("text") && l.ends_with(label))
+                .unwrap()
+                .split('\t')
+                .nth(1)
+                .unwrap()
+                .split(' ')
+                .next()
+                .unwrap()
+                .parse::<f32>()
+                .unwrap()
         };
         let align = |label: &str| {
-            drawn.lines().find(|l| l.starts_with("text") && l.ends_with(label)).unwrap()
-                .split('\t').nth(1).unwrap().split(' ').nth(7).unwrap().parse::<f32>().unwrap()
+            drawn
+                .lines()
+                .find(|l| l.starts_with("text") && l.ends_with(label))
+                .unwrap()
+                .split('\t')
+                .nth(1)
+                .unwrap()
+                .split(' ')
+                .nth(7)
+                .unwrap()
+                .parse::<f32>()
+                .unwrap()
         };
         assert_eq!(align("Bravado Banshee"), 1.0, "{drawn}");
         assert_eq!(align("Gear 1"), 1.0, "{drawn}");
         assert!((text_x("Bravado Banshee") - text_x("Gear 1")).abs() < 0.1, "{drawn}");
-        let packed = record(1920.0, 1080.0, |o| extras(o, &[
-            Extra { text: "Bravado Banshee", size: NAME_SIZE, color: NAME_COLOR, spot: Spot::Left, slot: 0, ox: 0.0, oy: 0.0 },
-            Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 1, ox: 0.0, oy: 0.0 },
-        ], false, false, false, false));
+        let packed = record(1920.0, 1080.0, |o| {
+            extras(
+                o,
+                &[
+                    Extra {
+                        text: "Bravado Banshee",
+                        size: NAME_SIZE,
+                        color: NAME_COLOR,
+                        spot: Spot::Left,
+                        slot: 0,
+                        ox: 0.0,
+                        oy: 0.0,
+                    },
+                    Extra { text: "Gear 1", size: GEAR_SIZE, color: GEAR_COLOR, spot: Spot::Above, slot: 1, ox: 0.0, oy: 0.0 },
+                ],
+                false,
+                false,
+                false,
+                false,
+            )
+        });
         let packed_y = |label: &str| {
-            packed.lines().find(|l| l.starts_with("text") && l.ends_with(label)).unwrap()
-                .split('\t').nth(1).unwrap().split(' ').nth(1).unwrap().parse::<f32>().unwrap()
+            packed
+                .lines()
+                .find(|l| l.starts_with("text") && l.ends_with(label))
+                .unwrap()
+                .split('\t')
+                .nth(1)
+                .unwrap()
+                .split(' ')
+                .nth(1)
+                .unwrap()
+                .parse::<f32>()
+                .unwrap()
         };
-        assert!(text_y("Gear 1") - text_y("Bravado Banshee") > packed_y("Gear 1") - packed_y("Bravado Banshee") + 8.0, "{drawn}\n{packed}");
+        assert!(
+            text_y("Gear 1") - text_y("Bravado Banshee") > packed_y("Gear 1") - packed_y("Bravado Banshee") + 8.0,
+            "{drawn}\n{packed}"
+        );
     }
 
     // An overlay that writes down what it's told to draw.
@@ -856,29 +1228,72 @@ mod tests {
         assert!(v.iter().all(|x| x.is_finite()), "{name} {v:?}");
         let _ = writeln!(out, "{name}\t{}\t{t}", v.iter().map(|x| format!("{x:.3}")).collect::<Vec<_>>().join(" "));
     }
-    unsafe extern "C" fn rect(c: usize, x: f32, y: f32, w: f32, h: f32, r: f32, g: f32, b: f32, a: f32, q: f32) { put(c, "rect", &[x, y, w, h, r, g, b, a, q], "") }
-    unsafe extern "C" fn line(c: usize, x: f32, y: f32, w: f32, h: f32, r: f32, g: f32, b: f32, a: f32, q: f32) { put(c, "line", &[x, y, w, h, r, g, b, a, q], "") }
+    unsafe extern "C" fn rect(c: usize, x: f32, y: f32, w: f32, h: f32, r: f32, g: f32, b: f32, a: f32, q: f32) {
+        put(c, "rect", &[x, y, w, h, r, g, b, a, q], "")
+    }
+    unsafe extern "C" fn line(c: usize, x: f32, y: f32, w: f32, h: f32, r: f32, g: f32, b: f32, a: f32, q: f32) {
+        put(c, "line", &[x, y, w, h, r, g, b, a, q], "")
+    }
     unsafe extern "C" fn outline(_: usize, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) {}
     unsafe extern "C" fn text(c: usize, x: f32, y: f32, t: Utf8, s: f32, r: f32, g: f32, b: f32, a: f32, al: i32) {
         // SAFETY: the view is alive during the call.
         let t = unsafe { std::str::from_utf8(std::slice::from_raw_parts(t.data, t.len)).unwrap() };
         put(c, "text", &[x, y, s, r, g, b, a, al as f32], t)
     }
-    unsafe extern "C" fn measure(_: usize, t: Utf8, s: f32, w: *mut f32, h: *mut f32) { unsafe { *w = t.len as f32 * 9.0 * s; *h = 17.0 * s } }
-    unsafe extern "C" fn image(_: usize, _: Utf8, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) -> i32 { 0 }
+    unsafe extern "C" fn measure(_: usize, t: Utf8, s: f32, w: *mut f32, h: *mut f32) {
+        unsafe {
+            *w = t.len as f32 * 9.0 * s;
+            *h = 17.0 * s
+        }
+    }
+    unsafe extern "C" fn image(_: usize, _: Utf8, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) -> i32 {
+        0
+    }
     unsafe extern "C" fn clip(_: usize, _: f32, _: f32, _: f32, _: f32) {}
     unsafe extern "C" fn pop(_: usize) {}
-    unsafe extern "C" fn ccreate(_: usize, _: u32, _: u32) -> u32 { 0 }
-    unsafe extern "C" fn cupdate(_: usize, _: u32, _: *const u8, _: usize, _: u32) -> i32 { 0 }
-    unsafe extern "C" fn cdraw(_: usize, _: u32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) -> i32 { 0 }
+    unsafe extern "C" fn ccreate(_: usize, _: u32, _: u32) -> u32 {
+        0
+    }
+    unsafe extern "C" fn cupdate(_: usize, _: u32, _: *const u8, _: usize, _: u32) -> i32 {
+        0
+    }
+    unsafe extern "C" fn cdraw(_: usize, _: u32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) -> i32 {
+        0
+    }
     unsafe extern "C" fn cdestroy(_: usize, _: u32) {}
-    unsafe extern "C" fn release(_: usize, _: Utf8) -> i32 { 0 }
-    unsafe extern "C" fn load(_: usize, _: u64, _: *const u8, _: usize, _: *mut u32, _: *mut u32) -> i32 { 0 }
-    unsafe extern "C" fn drawmem(_: usize, _: u64, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32, _: i32) -> i32 { 0 }
-    unsafe extern "C" fn relmem(_: usize, _: u64) -> i32 { 0 }
-    unsafe extern "C" fn cur(_: usize, _: u32, _: u32, _: u32, _: u32, _: u32, _: *const u8, _: usize, _: u32) -> i32 { 0 }
-    unsafe extern "C" fn circle(c: usize, x: f32, y: f32, rad: f32, r: f32, g: f32, b: f32, a: f32, th: f32) { put(c, "circle", &[x, y, rad, r, g, b, a, th], "") }
-    unsafe extern "C" fn triangle(c: usize, a: f32, b: f32, d: f32, e: f32, f: f32, g: f32, h: f32, i: f32, j: f32, k: f32) { put(c, "tri", &[a, b, d, e, f, g, h, i, j, k], "") }
+    unsafe extern "C" fn release(_: usize, _: Utf8) -> i32 {
+        0
+    }
+    unsafe extern "C" fn load(_: usize, _: u64, _: *const u8, _: usize, _: *mut u32, _: *mut u32) -> i32 {
+        0
+    }
+    unsafe extern "C" fn drawmem(
+        _: usize,
+        _: u64,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: i32,
+    ) -> i32 {
+        0
+    }
+    unsafe extern "C" fn relmem(_: usize, _: u64) -> i32 {
+        0
+    }
+    unsafe extern "C" fn cur(_: usize, _: u32, _: u32, _: u32, _: u32, _: u32, _: *const u8, _: usize, _: u32) -> i32 {
+        0
+    }
+    unsafe extern "C" fn circle(c: usize, x: f32, y: f32, rad: f32, r: f32, g: f32, b: f32, a: f32, th: f32) {
+        put(c, "circle", &[x, y, rad, r, g, b, a, th], "")
+    }
+    unsafe extern "C" fn triangle(c: usize, a: f32, b: f32, d: f32, e: f32, f: f32, g: f32, h: f32, i: f32, j: f32, k: f32) {
+        put(c, "tri", &[a, b, d, e, f, g, h, i, j, k], "")
+    }
     unsafe extern "C" fn grad(c: usize, x: f32, y: f32, w: f32, h: f32, k: *const [f32; 4]) {
         let k = unsafe { std::slice::from_raw_parts(k, 4) };
         let mut v = vec![x, y, w, h];
@@ -890,10 +1305,33 @@ mod tests {
     fn record(w: f32, h: f32, f: impl FnOnce(&Overlay)) -> String {
         let mut out = String::new();
         let o = Overlay {
-            size: size_of::<Overlay>() as u32, ctx: &raw mut out as usize, width: w, height: h, rect, outline, line, text, measure, image,
-            push_clip: clip, pop_clip: pop, canvas_create: ccreate, canvas_update: cupdate, canvas_draw: cdraw, canvas_destroy: cdestroy,
-            image_add: image, image_release: release, image_load_memory: load, image_draw_memory: drawmem, image_release_memory: relmem,
-            canvas_update_rect: cur, canvas_draw_add: cdraw, circle, triangle, rect_gradient: grad, draw_mesh: mesh,
+            size: size_of::<Overlay>() as u32,
+            ctx: &raw mut out as usize,
+            width: w,
+            height: h,
+            rect,
+            outline,
+            line,
+            text,
+            measure,
+            image,
+            push_clip: clip,
+            pop_clip: pop,
+            canvas_create: ccreate,
+            canvas_update: cupdate,
+            canvas_draw: cdraw,
+            canvas_destroy: cdestroy,
+            image_add: image,
+            image_release: release,
+            image_load_memory: load,
+            image_draw_memory: drawmem,
+            image_release_memory: relmem,
+            canvas_update_rect: cur,
+            canvas_draw_add: cdraw,
+            circle,
+            triangle,
+            rect_gradient: grad,
+            draw_mesh: mesh,
         };
         f(&o);
         out
@@ -905,7 +1343,10 @@ mod tests {
         for (name, u) in [("mph", &MPH), ("kmh", &KMH)] {
             for v in [0.0, 3.4, 82.0, 137.0, 158.0, 431.0] {
                 for edge in [false, true] {
-                    let (d, w) = (record(1920.0, 1080.0, |o| digital(o, u, v, size(DEFAULT_SIZE), edge)), record(1920.0, 1080.0, |o| wheel(o, u, v, edge)));
+                    let (d, w) = (
+                        record(1920.0, 1080.0, |o| digital(o, u, v, size(DEFAULT_SIZE), edge)),
+                        record(1920.0, 1080.0, |o| wheel(o, u, v, edge)),
+                    );
                     assert!(d.contains(&whole(v)) && w.contains(u.name));
                     for l in w.lines().filter(|l| l.starts_with("text")) {
                         let x: f32 = l.split('\t').nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();

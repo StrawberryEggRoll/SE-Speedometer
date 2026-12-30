@@ -82,7 +82,10 @@ mod tests {
     fn the_settings_come_along_once() {
         let mods = Mods::new("settings", &[(".pengvin/config/speedometer.toml", SETTINGS)]);
         assert!(bring_settings(&mods.data()).unwrap());
-        assert_eq!((mods.settings("se-speedometer").as_deref(), mods.settings("speedometer").as_deref()), (Some(SETTINGS), Some(SETTINGS)));
+        assert_eq!(
+            (mods.settings("se-speedometer").as_deref(), mods.settings("speedometer").as_deref()),
+            (Some(SETTINGS), Some(SETTINGS))
+        );
         fs::write(mods.0.join(".pengvin/config/se-speedometer.toml"), "units = 0").unwrap();
         assert!(!bring_settings(&mods.data()).unwrap());
         assert_eq!(mods.settings("se-speedometer").as_deref(), Some("units = 0"), "what's there already stays");
@@ -90,7 +93,10 @@ mod tests {
 
     #[test]
     fn nothing_comes_from_another_mod_or_from_nowhere() {
-        for files in [&[][..], &[(".pengvin/config/speedometer.toml", "demo_on_foot = false\nenabled = true\nlayout = 0\nscale = 1.0\nunits = 0\n")]] {
+        for files in [
+            &[][..],
+            &[(".pengvin/config/speedometer.toml", "demo_on_foot = false\nenabled = true\nlayout = 0\nscale = 1.0\nunits = 0\n")],
+        ] {
             let mods = Mods::new("nothing", files);
             assert!(!bring_settings(&mods.data()).unwrap());
             assert_eq!(mods.settings("se-speedometer"), None);
@@ -111,8 +117,14 @@ mod tests {
         let state = ".pengvin/state.toml";
         assert!(!on("none", &[]));
         assert!(on("came-on", &[("speedometer/mod.toml", OURS)]));
-        assert!(on("on", &[("speedometer/mod.toml", &OURS.replace("true", "false")), (state, "[enabled]\nvise = false\nspeedometer = true\n")]));
-        assert!(!on("off", &[("speedometer/mod.toml", OURS), (state, "[enabled]\nse-speedometer = true\nspeedometer = false\n")]));
+        assert!(on(
+            "on",
+            &[("speedometer/mod.toml", &OURS.replace("true", "false")), (state, "[enabled]\nvise = false\nspeedometer = true\n")]
+        ));
+        assert!(!on(
+            "off",
+            &[("speedometer/mod.toml", OURS), (state, "[enabled]\nse-speedometer = true\nspeedometer = false\n")]
+        ));
         assert!(!on("jackonick", &[("speedometer/mod.toml", JACKONICKS), (state, "[enabled]\nspeedometer = true\n")]));
         assert!(!on("gone", &[(state, "[enabled]\nspeedometer = true\n")]));
     }

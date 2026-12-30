@@ -43,8 +43,10 @@ struct Store {
     handle_type: u32,
 }
 
-const PED_COMPS: Store = Store { stride: PED_COMP_STRIDE, map: PED_COMP_MAP, pools: PED_COMP_POOLS, handle_type: PED_HANDLE_TYPE };
-const VEH_COMPS: Store = Store { stride: VEH_COMP_STRIDE, map: VEH_COMP_MAP, pools: VEH_COMP_POOLS, handle_type: VEH_HANDLE_TYPE };
+const PED_COMPS: Store =
+    Store { stride: PED_COMP_STRIDE, map: PED_COMP_MAP, pools: PED_COMP_POOLS, handle_type: PED_HANDLE_TYPE };
+const VEH_COMPS: Store =
+    Store { stride: VEH_COMP_STRIDE, map: VEH_COMP_MAP, pools: VEH_COMP_POOLS, handle_type: VEH_HANDLE_TYPE };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Box_ {
